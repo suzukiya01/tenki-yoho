@@ -140,3 +140,11 @@
 
 - スマホ実機でのホーム画面追加、Googleカレンダーの実サービスでの予定保存、Cloudflare Pages上での挙動は未確認。デプロイとアカウント操作は今回の範囲外。
 - 制作責任者が非公開リポジトリへの反映先と本番の閲覧範囲を決め、Cloudflare PagesのGit連携と公開前の設定確認を行う。公開後の確認項目は [デプロイ手順](deploy.md) に記載した。
+
+## 2026-12-18　GitHub Pages公開
+
+- 公開リポジトリ [suzukiya01/tenki-yoho](https://github.com/suzukiya01/tenki-yoho) を作成し、`main` を反映。GitHub Pages の公開方式を GitHub Actions に設定し、[公開サイト](https://suzukiya01.github.io/tenki-yoho/) にデプロイした。
+- Vite、共有URL、PWAのパスを `/tenki-yoho/` に統一。HTMLに `noindex, nofollow` を設定し、旧 `/view` からは404ページを経由して共有設定を保持したままトップに移動する。[デプロイ手順](deploy.md)
+- 初回の公開コミット `78beebc` のワークフローで、Node.js 24の `npm ci`、テスト30件、ビルド、Pagesデプロイが成功した。[初回の公開ワークフロー](https://github.com/suzukiya01/tenki-yoho/actions/runs/50311517291)
+- 公開サイトで気象データの表示、旧共有リンクからの移動、年月・タブ・期間・平滑化・しきい値の復元、公開URLでのリンクコピーを確認した。マニフェストとアイコンはHTTP 200で取得でき、Service Workerが `/tenki-yoho/` の画面を制御することを確認した。
+- `.gitignore` に参照用原画 `assets/character/chihuahua_original.jpg`、素材の元画像 `assets/character/nb3_sheet_v1.jpeg`、`docs/instructions/` を追加。取得ファイルの `*.download` は既存設定で除外されることを確認した。
