@@ -20,12 +20,11 @@ export function classifyWeather(
   return ratio >= threshold ? '晴れ' : 'くもり';
 }
 
-export function wilsonInterval(success: number, total: number) {
+export function wilsonInterval(success: number, total: number, z = 1.645) {
   if (!Number.isInteger(total) || !Number.isInteger(success) || success < 0 || total < success) {
     throw new RangeError('成功数とサンプル数を確認してください。');
   }
   if (total === 0) return null;
-  const z = 1.959963984540054;
   const rate = success / total;
   const correction = z ** 2 / total;
   const center = (rate + correction / 2) / (1 + correction);
@@ -168,15 +167,17 @@ export function compareSunshinePeriods(
   const total = recent.sampleCount + older.sampleCount;
   const thirtyYearRate = total ? (recent.sunnyCount + older.sunnyCount) / total : null;
   let trend: '↑' | '↓' | null = null;
-  if (recent.sunnyRate !== null && older.sunnyRate !== null && recent.sunnyInterval && older.sunnyInterval) {
+  const recent95 = wilsonInterval(recent.sunnyCount, recent.sampleCount, 1.959963984540054);
+  const older95 = wilsonInterval(older.sunnyCount, older.sampleCount, 1.959963984540054);
+  if (recent.sunnyRate !== null && older.sunnyRate !== null && recent95 && older95) {
     // Compare disjoint groups with the Newcombe/Wilson interval for a difference in proportions.
     // 10-year rate minus 30-year rate is the same difference scaled by the older sample weight.
     const difference = recent.sunnyRate - older.sunnyRate;
     const lower = difference - Math.hypot(
-      recent.sunnyRate - recent.sunnyInterval.lower, older.sunnyInterval.upper - older.sunnyRate,
+      recent.sunnyRate - recent95.lower, older95.upper - older.sunnyRate,
     );
     const upper = difference + Math.hypot(
-      recent.sunnyInterval.upper - recent.sunnyRate, older.sunnyRate - older.sunnyInterval.lower,
+      recent95.upper - recent.sunnyRate, older.sunnyRate - older95.lower,
     );
     if (lower > 0) trend = '↑';
     if (upper < 0) trend = '↓';

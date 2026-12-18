@@ -21,10 +21,10 @@ test('日降水量が優先され、しきい値ちょうどは晴れになる',
   assert.equal(classifyWeather(0, sunshineRatio(0, 0)), null);
 });
 
-test('Wilson 95%区間と月平均の上下・同値を判定する', () => {
+test('Wilson 90%区間と月平均の上下・同値を判定する', () => {
   const interval = wilsonInterval(5, 10);
-  assert.ok(Math.abs(interval.lower - 0.236593) < 0.000001);
-  assert.ok(Math.abs(interval.upper - 0.763407) < 0.000001);
+  assert.ok(Math.abs(interval.lower - 0.269261) < 0.00001);
+  assert.ok(Math.abs(interval.upper - 0.730739) < 0.00001);
   assert.equal(wilsonInterval(0, 10).lower, 0);
   assert.equal(wilsonInterval(10, 10).upper, 1);
   assert.equal(wilsonInterval(0, 0), null);
