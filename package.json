@@ -9,6 +9,7 @@
     "test": "node --test",
     "verify:tokyo": "node scripts/verify-tokyo.mjs",
     "verify:ui": "node scripts/verify-ui.mjs",
+    "verify:stage3": "node scripts/verify-stage3.mjs",
     "typecheck": "tsc --noEmit",
     "build": "vite build"
   },

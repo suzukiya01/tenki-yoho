@@ -1,8 +1,37 @@
 import type { DailyWeather, HourlyWeather } from './open-meteo.ts';
+import type { TimeWindow } from './astronomy.ts';
 import { classifyWeather, DEFAULT_SUNSHINE_THRESHOLD } from './statistics.ts';
 
 const minute = 60_000;
 const hour = 60 * minute;
+
+export function historicalNightCloud(date: string, windows: TimeWindow[], samples: string[], hours: ReadonlyMap<string, HourlyWeather>) {
+  const base = localTime(`${date}T00:00`);
+  const offsets = windows.map(({ start, end }) => ({ start: start - base, end: end - base }));
+  let total = 0;
+  let count = 0;
+  for (const sample of samples) {
+    const midnight = localTime(`${sample}T00:00`);
+    let weighted = 0;
+    let duration = 0;
+    let missing = false;
+    for (const offset of offsets) {
+      const start = midnight + offset.start;
+      const end = midnight + offset.end;
+      for (let at = Math.floor(start / hour) * hour; at < end; at += hour) {
+        const key = new Date(at + 9 * hour).toISOString().slice(0, 16);
+        const cloud = hours.get(key)?.cloudCover;
+        if (cloud == null) { missing = true; break; }
+        const span = Math.min(end, at + hour) - Math.max(start, at);
+        weighted += span * cloud;
+        duration += span;
+      }
+      if (missing) break;
+    }
+    if (!missing && duration) { total += weighted / duration; count += 1; }
+  }
+  return { mean: count ? total / count : null, count };
+}
 
 function localTime(time: string): number {
   return Date.parse(`${time}+09:00`);

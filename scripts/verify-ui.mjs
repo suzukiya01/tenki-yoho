@@ -5,6 +5,7 @@ import { chromium } from 'playwright-core';
 import { preview } from 'vite';
 
 const screenshots = 'docs/screenshots';
+const skipScreenshots = process.env.TENKI_SKIP_SCREENSHOTS === '1';
 const temp = path.resolve('.browser-tmp');
 await mkdir(temp, { recursive: true });
 await mkdir(screenshots, { recursive: true });
@@ -89,12 +90,13 @@ async function checkWidth(page, width) {
 async function showMay2027(page) {
   for (let i = 0; i < 5; i += 1) await page.getByRole('button', { name: '翌月' }).click();
   assert.equal(await page.locator('#month-title').textContent(), '2027年5月');
-  assert.equal(await page.locator('.cell[data-date="2027-05-05"] .holiday-name').textContent(), 'こどもの日');
+  assert.equal(await page.locator('.cell[data-date="2027-05-05"] .holiday-full').textContent(), 'こどもの日');
   assert.equal(await page.locator('.cell[data-date="2027-05-05"] .date-part').evaluate((node) => node.classList.contains('sunday')), true);
 }
 
 async function capturePage(page, width) {
   await checkWidth(page, width);
+  if (skipScreenshots) return;
   await page.mouse.move(0, 0);
   await page.screenshot({ path: `${screenshots}/stage2-${width}.png`, fullPage: true, animations: 'disabled' });
 }
@@ -119,7 +121,7 @@ try {
 
   await showMay2027(page);
   await capturePage(page, 1280);
-  assert.equal(await page.getByRole('tab', { name: '雲量 準備中' }).isDisabled(), true);
+  assert.equal(await page.getByRole('tab', { name: '雲量' }).isEnabled(), true);
   await page.getByRole('tab', { name: '降水率' }).click();
   assert.equal(await page.locator('#chart-title').textContent(), '月別の降水率');
   await page.getByRole('tab', { name: '降水率' }).press('ArrowRight');
@@ -197,7 +199,7 @@ try {
       await fixture.page.waitForFunction(() => !document.querySelector('#character-tail').classList.contains('wag'));
     }
     await fixture.page.mouse.move(0, 0);
-    await header.screenshot({ path: `${screenshots}/header-${type}.png`, animations: 'disabled' });
+    if (!skipScreenshots) await header.screenshot({ path: `${screenshots}/header-${type}.png`, animations: 'disabled' });
     await fixture.context.close();
   }
   const reduced = await scenario(375, { date: '2027-06-05', type: 'darkMoon', reducedMotion: 'reduce', colorScheme: 'dark' });
@@ -211,7 +213,7 @@ try {
   assert.equal(await missing.page.locator('#character-line').textContent(), '空のご機嫌がわからない。…まあ、どうでもいい');
   await missing.context.close();
   assert.deepEqual(errors, []);
-  console.log(`画面検証に合格し、スクリーンショット7枚を保存しました（過去データ：${archivePath ? '取得済みAPI応答' : '模擬応答'}）。`);
+  console.log(`画面検証に合格しました${skipScreenshots ? '' : '。スクリーンショット7枚を保存しました'}（過去データ：${archivePath ? '取得済みAPI応答' : '模擬応答'}）。`);
 } finally {
   await browser?.close();
   await server.close();

@@ -1,6 +1,6 @@
-import { dateKey, historyRange, todayInTokyo, TOKYO_TIME_ZONE } from './dates.ts';
-import { fetchHistoricalWeather } from './open-meteo.ts';
-import type { Coordinates } from './open-meteo.ts';
+import { addDays, dateKey, daysInMonth, historyRange, todayInTokyo, TOKYO_TIME_ZONE } from './dates.ts';
+import { fetchHistoricalWeather, fetchHourlyWeather } from './open-meteo.ts';
+import type { Coordinates, HourlyWeather } from './open-meteo.ts';
 import { classifyWeather, sunshineRatio } from './statistics.ts';
 import type { Weather } from './statistics.ts';
 import { cached } from './storage.ts';
@@ -12,9 +12,10 @@ export type Forecast = {
   daylight: number;
 };
 export type ForecastWeather = Weather | '雪';
+export type CalendarForecast = Forecast & { high: number | null; low: number | null };
 export type Archive = Awaited<ReturnType<typeof fetchHistoricalWeather>>;
 
-function gridKey(point: Coordinates) {
+export function gridKey(point: Coordinates) {
   return [point.latitude, point.longitude].map((value) => value.toFixed(2)).join(',');
 }
 
@@ -56,30 +57,58 @@ export function loadArchive(point: Coordinates, now: Date, fetcher: typeof fetch
     () => fetchHistoricalWeather(point, 30, { now, fetcher }));
 }
 
-export async function fetchTodayForecast(point: Coordinates, today: string, fetcher: typeof fetch): Promise<Forecast> {
+async function fetchForecastDays(point: Coordinates, today: string, fetcher: typeof fetch, days: number) {
   const params = new URLSearchParams({
     latitude: String(point.latitude),
     longitude: String(point.longitude),
     timezone: TOKYO_TIME_ZONE,
-    forecast_days: '1',
-    daily: 'precipitation_sum,snowfall_water_equivalent_sum,sunshine_duration,daylight_duration',
+    forecast_days: String(days),
+    daily: 'precipitation_sum,snowfall_water_equivalent_sum,sunshine_duration,daylight_duration,temperature_2m_max,temperature_2m_min',
   });
   const response = await fetcher(`https://api.open-meteo.com/v1/forecast?${params}`);
   if (!response.ok) throw new Error('今日の予報を取得できませんでした。');
   const { daily } = await response.json();
-  const index = Array.isArray(daily?.time) ? daily.time.indexOf(today) : -1;
-  const precipitation = daily?.precipitation_sum?.[index];
-  const snowfallWater = daily?.snowfall_water_equivalent_sum?.[index];
-  const sunshine = daily?.sunshine_duration?.[index];
-  const daylight = daily?.daylight_duration?.[index];
-  if (![precipitation, snowfallWater, sunshine, daylight].every(Number.isFinite)) {
-    throw new Error('今日の予報データがそろっていません。');
+  const records: Record<string, CalendarForecast> = {};
+  for (const [index, date] of (Array.isArray(daily?.time) ? daily.time : []).entries()) {
+    if (typeof date !== 'string' || date < today || date > addDays(today, days - 1)) continue;
+    const precipitation = daily?.precipitation_sum?.[index];
+    const snowfallWater = daily?.snowfall_water_equivalent_sum?.[index];
+    const sunshine = daily?.sunshine_duration?.[index];
+    const daylight = daily?.daylight_duration?.[index];
+    if (![precipitation, snowfallWater, sunshine, daylight].every(Number.isFinite)) continue;
+    const high = daily?.temperature_2m_max?.[index];
+    const low = daily?.temperature_2m_min?.[index];
+    records[date] = { precipitation, snowfallWater, sunshine, daylight,
+      high: Number.isFinite(high) ? Math.round(high) : null, low: Number.isFinite(low) ? Math.round(low) : null };
   }
+  return records;
+}
+
+export async function fetchTodayForecast(point: Coordinates, today: string, fetcher: typeof fetch): Promise<Forecast> {
+  const { [today]: result } = await fetchForecastDays(point, today, fetcher, 1);
+  if (!result) throw new Error('今日の予報データがそろっていません。');
+  const { precipitation, snowfallWater, sunshine, daylight } = result;
   return { precipitation, snowfallWater, sunshine, daylight };
 }
 
 export function loadForecast(point: Coordinates, today: string, fetcher: typeof fetch) {
-  return cached(`forecast:${gridKey(point)}:${today}`, () => fetchTodayForecast(point, today, fetcher), 3 * 3600_000);
+  return cached(`forecast-window:${gridKey(point)}:${today}`, () => fetchForecastDays(point, today, fetcher, 15), 3 * 3600_000);
+}
+
+export async function loadHourlyMonth(point: Coordinates, years: readonly number[], month: number, fetcher: typeof fetch, active = () => true) {
+  const hours = new Map<string, HourlyWeather>();
+  const lastAvailable = addDays(todayInTokyo(), -1);
+  for (const year of years) {
+    if (!active()) break;
+    const startDate = addDays(dateKey(year, month, 1), -3);
+    const lastDay = addDays(dateKey(year, month, daysInMonth(year, month)), 4);
+    const endDate = lastDay > lastAvailable ? lastAvailable : lastDay;
+    if (endDate < startDate) continue;
+    const records = await cached(`hourly-month:${gridKey(point)}:${startDate}:${endDate}`,
+      () => fetchHourlyWeather(point, { startDate, endDate }, { fetcher }));
+    for (const record of records) hours.set(record.time, record);
+  }
+  return hours;
 }
 
 export function forecastWeather(forecast: Forecast, threshold: number): ForecastWeather | null {

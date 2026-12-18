@@ -1,0 +1,97 @@
+import { Body, Equator, Horizon, MoonPhase, Observer, SearchAltitude, SearchMoonPhase, SearchRiseSet } from 'astronomy-engine';
+import { addDays } from './dates.ts';
+import type { Coordinates } from './open-meteo.ts';
+
+export type TimeWindow = { start: number; end: number };
+export type Direction = { label: string; time: number; bearing: number; color: string };
+const hour = 3600_000;
+const phases = new Map<string, number>();
+
+export function moonAngle(date: string) {
+  let phase = phases.get(date);
+  if (phase === undefined) {
+    phase = MoonPhase(new Date(`${date}T12:00:00+09:00`));
+    phases.set(date, phase);
+  }
+  return phase;
+}
+
+export function moonSvg(date: string) {
+  const phase = moonAngle(date);
+  const waxing = phase <= 180;
+  const outer = waxing ? 1 : 0;
+  const cosine = Math.cos(phase * Math.PI / 180);
+  const terminator = cosine >= 0 ? 1 - outer : outer;
+  const radius = (Math.abs(cosine) * 28).toFixed(3);
+  return `<svg class="moon-phase" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><circle cx="32" cy="32" r="28"/><path d="M32 4 A28 28 0 0 ${outer} 32 60 A${radius} 28 0 0 ${terminator} 32 4Z"/></svg>`;
+}
+
+export function tokyoTime(instant: number, date?: string) {
+  const iso = new Date(instant + 9 * hour + 30_000).toISOString();
+  const time = iso.slice(11, 16);
+  return date && iso.slice(0, 10) > date ? `翌${time}` : time;
+}
+
+function horizontal(body: Body, instant: number, observer: Observer) {
+  const at = new Date(instant);
+  const { ra, dec } = Equator(body, at, observer, true, true);
+  return Horizon(at, observer, ra, dec, 'normal');
+}
+
+function joined(start: number | undefined, end: number | undefined): TimeWindow | null {
+  return start !== undefined && end !== undefined && end > start ? { start, end } : null;
+}
+
+export function dailyAstronomy(date: string, point: Coordinates, elevation = 0) {
+  const day = new Date(`${date}T00:00:00+09:00`);
+  const observer = new Observer(point.latitude, point.longitude, elevation);
+  const directions: Direction[] = [];
+  const bodies = [[Body.Sun, '日の出', '日の入り', '#d88511', '#a93d25'], [Body.Moon, '月の出', '月の入り', '#3274c2', '#7160a5']] as const;
+  for (const [body, rise, set, riseColor, setColor] of bodies) {
+    for (const [direction, label, color] of [[1, rise, riseColor], [-1, set, setColor]] as const) {
+      const crossing = SearchRiseSet(body, observer, direction, day, 1);
+      if (!crossing) continue;
+      const time = +crossing.date;
+      directions.push({ label, color, time, bearing: horizontal(body, time, observer).azimuth });
+    }
+  }
+  const altitude = (angle: number, direction: 1 | -1) => SearchAltitude(Body.Sun, observer, direction, day, 1, angle)?.date.getTime();
+  const morningMinus4 = altitude(-4, 1);
+  const eveningMinus4 = altitude(-4, -1);
+  return {
+    directions,
+    golden: [joined(morningMinus4, altitude(6, 1)), joined(altitude(6, -1), eveningMinus4)],
+    blue: [joined(altitude(-6, 1), morningMinus4), joined(eveningMinus4, altitude(-6, -1))],
+    fullMoon: SearchMoonPhase(180, day, 1)?.date.getTime(),
+  };
+}
+
+export function moonlessNight(date: string, point: Coordinates, elevation = 0): TimeWindow[] {
+  const observer = new Observer(point.latitude, point.longitude, elevation);
+  const evening = new Date(`${date}T12:00:00+09:00`);
+  const tomorrow = new Date(`${addDays(date, 1)}T00:00:00+09:00`);
+  const dusk = SearchAltitude(Body.Sun, observer, -1, evening, .5, -18)?.date.getTime();
+  const dawn = SearchAltitude(Body.Sun, observer, 1, tomorrow, .5, -18)?.date.getTime();
+  if (!dusk || !dawn || dawn <= dusk) return [];
+  const events = [dusk, dawn];
+  for (const direction of [-1, 1]) {
+    const event = SearchRiseSet(Body.Moon, observer, direction, new Date(dusk), (dawn - dusk) / (24 * hour));
+    if (event && +event.date > dusk && +event.date < dawn) events.push(+event.date);
+  }
+  events.sort((a, b) => a - b);
+  return events.slice(1).flatMap((end, i) => {
+    const start = events[i];
+    return horizontal(Body.Moon, (start + end) / 2, observer).altitude < 0 ? [{ start, end }] : [];
+  });
+}
+
+export function bearingEndpoint(point: Coordinates, bearing: number, kilometers: number): [number, number] {
+  const radians = Math.PI / 180;
+  const lat = point.latitude * radians;
+  const lon = point.longitude * radians;
+  const angle = bearing * radians;
+  const distance = kilometers / 6371;
+  const endLat = Math.asin(Math.sin(lat) * Math.cos(distance) + Math.cos(lat) * Math.sin(distance) * Math.cos(angle));
+  const endLon = lon + Math.atan2(Math.sin(angle) * Math.sin(distance) * Math.cos(lat), Math.cos(distance) - Math.sin(lat) * Math.sin(endLat));
+  return [endLat / radians, endLon / radians];
+}

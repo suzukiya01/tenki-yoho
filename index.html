@@ -24,6 +24,7 @@
             <p id="character-line" class="bubble" aria-live="polite"></p>
             <p id="character-weather" class="today-weather"></p>
           </div>
+          <div id="hero-moon" class="hero-moon"></div>
         </div>
       </div>
     </header>
@@ -65,10 +66,10 @@
           <button id="tab-sunny" type="button" role="tab" aria-selected="true" aria-controls="metrics-panel" data-metric="sunny"><i data-lucide="sun"></i>晴天率</button>
           <button id="tab-rain" type="button" role="tab" aria-selected="false" aria-controls="metrics-panel" tabindex="-1" data-metric="rain"><i data-lucide="droplet"></i>降水率</button>
           <button id="tab-temp" type="button" role="tab" aria-selected="false" aria-controls="metrics-panel" tabindex="-1" data-metric="temp"><i data-lucide="thermometer"></i>気温</button>
-          <button type="button" role="tab" aria-selected="false" disabled><i data-lucide="cloud"></i>雲量 <small>準備中</small></button>
-          <button type="button" role="tab" aria-selected="false" disabled><i data-lucide="wind"></i>風速 <small>準備中</small></button>
-          <button type="button" role="tab" aria-selected="false" disabled><i data-lucide="waves"></i>湿度 <small>準備中</small></button>
-          <button type="button" role="tab" aria-selected="false" disabled><i data-lucide="snowflake"></i>降雪率 <small>準備中</small></button>
+          <button id="tab-cloud" type="button" role="tab" aria-selected="false" aria-controls="metrics-panel" tabindex="-1" data-metric="cloud"><i data-lucide="cloud"></i>雲量</button>
+          <button id="tab-wind" type="button" role="tab" aria-selected="false" aria-controls="metrics-panel" tabindex="-1" data-metric="wind"><i data-lucide="wind"></i>風速</button>
+          <button id="tab-humidity" type="button" role="tab" aria-selected="false" aria-controls="metrics-panel" tabindex="-1" data-metric="humidity"><i data-lucide="waves"></i>湿度</button>
+          <button id="tab-snow" type="button" role="tab" aria-selected="false" aria-controls="metrics-panel" tabindex="-1" data-metric="snow"><i data-lucide="snowflake"></i>降雪率</button>
         </div>
         <div class="settings-body">
           <div class="options">
@@ -77,6 +78,21 @@
             <label class="threshold" for="threshold"><span>晴れ判定 <output id="threshold-value" for="threshold">40%</output></span><input id="threshold" type="range" min="0" max="100" value="40" /></label>
           </div>
           <p id="weather-rule" class="rule"><i data-lucide="info"></i><span></span></p>
+          <details id="compare-settings" class="extra-settings">
+            <summary>2地点比較</summary>
+            <div class="extra-controls"><label>地点1 <select id="compare-first"></select></label><label>地点2 <select id="compare-second"></select></label><button id="compare-start" class="primary" type="button">比較する</button><button id="compare-stop" type="button" hidden>比較を閉じる</button></div>
+            <p id="compare-message" role="status" hidden></p>
+          </details>
+          <details id="filter-settings" class="extra-settings">
+            <summary>条件で候補日を抽出</summary>
+            <form id="filter-form" class="extra-controls">
+              <label>月 <select id="filter-month" aria-label="候補日の月"></select></label>
+              <fieldset id="filter-days"><legend>曜日</legend><label><input type="checkbox" value="weekday" checked />平日</label><label><input type="checkbox" value="sat" checked />土曜</label><label><input type="checkbox" value="sun" checked />日曜</label><label><input type="checkbox" value="holiday" checked />祝日</label></fieldset>
+              <label>晴天率 <input id="filter-rate" type="number" min="0" max="100" value="60" required />%以上</label>
+              <button class="primary" type="submit">候補日を表示</button><button id="filter-clear" type="button">解除</button>
+            </form>
+            <div id="filter-results" hidden></div>
+          </details>
         </div>
       </section>
 
@@ -91,6 +107,8 @@
             </div>
           </div>
           <p id="data-status" role="status" hidden></p>
+          <div class="calendar-tools"><button id="stargazing" type="button" aria-pressed="false">星空に向く夜を調べる</button><p id="stargazing-status" role="status" hidden></p></div>
+          <div id="compare-key" class="compare-key" hidden></div>
           <button type="button" id="retry" hidden>データ取得を再試行</button>
           <div class="week-head" aria-hidden="true"><span class="sunday">日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span class="saturday">土</span></div>
           <div id="calendar-days" class="calendar-days"></div>
@@ -117,10 +135,16 @@
     <dialog id="map-dialog" aria-labelledby="map-title">
       <div class="map-heading"><h2 id="map-title">地図で地点を選ぶ</h2><button id="close-map" type="button" aria-label="地図を閉じる" autofocus><i data-lucide="x"></i></button></div>
       <div id="map-canvas" aria-label="地点選択の地図"></div>
+      <div id="map-directions" class="map-directions"></div>
       <div class="map-selection">
         <div aria-live="polite"><p id="pin-coordinates"></p><p id="pin-address"></p></div>
         <div class="map-buttons"><button id="center-pin" type="button">地図の中央にピン</button><button id="confirm-pin" type="button" class="primary" disabled>この地点で表示</button></div>
       </div>
+    </dialog>
+    <dialog id="day-dialog" aria-labelledby="day-title">
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <div class="map-heading"><h2 id="day-title"></h2><button id="day-close" type="button" aria-label="日付の詳細を閉じる" autofocus><i data-lucide="x"></i></button></div>
+      <div id="day-content"></div>
     </dialog>
     <div id="toast" class="toast" role="status" hidden></div>
     <script type="module" src="/src/main.ts"></script>

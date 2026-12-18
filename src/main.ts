@@ -1,16 +1,20 @@
 import './style.css';
+import { moonlessNight, moonSvg } from './astronomy.ts';
+import { openDayDetail } from './day-detail.ts';
+import { historicalNightCloud } from './hourly.ts';
+import { japaneseHolidays } from './holidays.ts';
 import { renderCalendar } from './calendar-view.ts';
 import type { Metric } from './calendar-view.ts';
 import { characterState, noonMoon } from './character/character.ts';
-import { dateKey, historyRange, todayInTokyo } from './dates.ts';
+import { dateKey, daysInMonth, historyRange, todayInTokyo, weekday } from './dates.ts';
 import type { HistoryPeriod } from './dates.ts';
 import { coordinateText, currentCoordinates, reverseAddress, searchPlaces, TOKYO_STATION } from './places.ts';
 import type { Place, SavedPlace } from './places.ts';
-import { indexDailyWeather } from './statistics.ts';
+import { calendarMonth, indexDailyWeather, sampleDateKeys } from './statistics.ts';
 import { readLocal, writeLocal } from './storage.ts';
 import { element, renderIcons, textStatus, toast } from './ui.ts';
-import { fetchWithLimit, forecastWeather, loadArchive, loadForecast } from './weather-data.ts';
-import type { Archive, Forecast } from './weather-data.ts';
+import { fetchWithLimit, forecastWeather, gridKey, loadArchive, loadForecast, loadHourlyMonth } from './weather-data.ts';
+import type { Archive, CalendarForecast } from './weather-data.ts';
 
 const assets = import.meta.glob('../assets/character/parts/*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const savedKey = 'saved-places';
@@ -25,7 +29,7 @@ let month = Number(today.slice(5, 7));
 let archive: Archive | null = null;
 let index = noRecords;
 let archiveState: 'loading' | 'ready' | 'error' = 'loading';
-let forecast: Forecast | null = null;
+let forecasts: Record<string, CalendarForecast> = {};
 let forecastPending = true;
 let moon = noonMoon(today);
 let taps = 0;
@@ -35,6 +39,13 @@ let metric: Metric = 'sunny';
 let weatherRequest = 0;
 let placeRequest = 0;
 const waits = { archive: new Set<string>(), forecast: new Set<string>() };
+type Compared = { place: SavedPlace; archive: Archive; index: typeof noRecords; forecasts: Record<string, CalendarForecast> };
+let compared: [Compared, Compared] | undefined;
+let compareRequest = 0;
+let filter: { month: number; kinds: Set<string>; min: number } | undefined;
+let nightEnabled = false;
+let nightKey = '';
+let nightDates = new Set<string>();
 
 const thresholdInput = element<HTMLInputElement>('threshold');
 const smoothInput = element<HTMLInputElement>('smoothing');
@@ -58,6 +69,7 @@ function setImage(image: HTMLImageElement, filename: string) {
 }
 
 function renderCharacter(animate = false) {
+  const forecast = forecasts[today];
   const weather = forecast ? forecastWeather(forecast, Number(thresholdInput.value) / 100) : null;
   const state = characterState(today, weather, moon?.age, taps);
   const changed = state.condition !== condition;
@@ -78,6 +90,7 @@ function renderCharacter(animate = false) {
   }
   const moonText = moon ? `月齢 ${moon.age.toFixed(1)} ${moon.name}` : '月齢 —';
   element('moon-label').querySelector('span')!.textContent = moonText;
+  element('hero-moon').innerHTML = `${moonSvg(today)}<p>${moonText}${moon ? `（${moon.reading}）` : ''}</p>`;
   element('character-line').textContent = current.line;
   element('character').dataset.condition = current.condition;
   element('character-weather').textContent = `今日 ${place.name}・${weather ?? (forecastPending ? '予報を取得中' : '予報なし')}`;
@@ -102,10 +115,70 @@ function renderLocation() {
 
 function renderMetrics() {
   const { firstYear, lastYear } = historyRange(period, now);
-  renderCalendar(index, {
-    year, month, metric, today, firstYear, lastYear, smoothing: smoothInput.checked,
-    sunshineThreshold: Number(thresholdInput.value) / 100, loading: archiveState === 'loading',
+  const primary = compared?.[0].index ?? index;
+  const selection = updateFilter(primary, { firstYear, lastYear });
+  updateNights({ firstYear, lastYear }, primary.size > 0);
+  renderCalendar(primary, {
+    year, month, metric, today, firstYear, lastYear, ...weatherOptions(), loading: !compared && archiveState === 'loading',
+    comparison: compared?.[1].index, forecast: compared?.[0].forecasts ?? forecasts, secondForecast: compared?.[1].forecasts,
+    filtered: selection, stars: nightDates,
+  }, compared && [compared[0].place.name, compared[1].place.name]);
+}
+
+function weatherOptions() { return { smoothing: smoothInput.checked, sunshineThreshold: Number(thresholdInput.value) / 100 }; }
+
+function updateFilter(primary: typeof index, years: Pick<Archive, 'firstYear' | 'lastYear'>) {
+  const selection = new Set<string>();
+  const results = element('filter-results');
+  results.hidden = !filter;
+  if (!filter) return selection;
+  const holidays = new Set(japaneseHolidays(year).map(({ date }) => date));
+  const monthOfFilter = filter.month;
+  const data = calendarMonth(primary, years, year, monthOfFilter, weatherOptions());
+  const candidates = data.days.filter(({ sunnyRate, day }) => {
+    if (!filter || sunnyRate === null || sunnyRate * 100 < filter.min) return false;
+    const date = dateKey(year, monthOfFilter, day);
+    const dow = weekday(date);
+    const kind = holidays.has(date) ? 'holiday' : dow === 0 ? 'sun' : dow === 6 ? 'sat' : 'weekday';
+    if (!filter.kinds.has(kind)) return false;
+    selection.add(date);
+    return true;
   });
+  results.innerHTML = `<p>${year}年${monthOfFilter}月に${candidates.length}件${compared ? '（地点1の晴天率）' : ''}</p><ul class="candidate-list">${candidates.map(({ day, sunnyRate }) => `<li><button type="button" data-candidate="${dateKey(year, monthOfFilter, day)}">${monthOfFilter}月${day}日 <strong>${Math.round(sunnyRate! * 100)}%</strong></button></li>`).join('')}</ul>`;
+  return selection;
+}
+
+function updateNights(years: Pick<Archive, 'firstYear' | 'lastYear'>, ready: boolean) {
+  const selected = compared?.[0].place ?? place;
+  const status = element('stargazing-status');
+  const key = nightEnabled && ready ? `${gridKey(selected)}:${year}:${month}:${years.firstYear}:${years.lastYear}:${smoothInput.checked}` : '';
+  if (key === nightKey) return;
+  nightKey = key;
+  nightDates = new Set();
+  textStatus(status, key ? `過去の夜間雲量を取得しています。${compared ? '（地点1）' : ''}` : '');
+  if (!key) return;
+  const selectedMonth = month;
+  const selectedYear = year;
+  const smoothing = smoothInput.checked;
+  const elevation = compared?.[0].archive.elevation ?? archive?.elevation ?? 0;
+  const nights = Array.from({ length: daysInMonth(year, month) }, (_, i) => {
+    const date = dateKey(year, month, i + 1);
+    return { date, day: i + 1, windows: moonlessNight(date, selected, elevation) };
+  }).filter(({ windows }) => windows.reduce((sum, window) => sum + window.end - window.start, 0) >= 7200_000);
+  if (!nights.length) { textStatus(status, '月が地平線下に2時間以上ある夜はありません。'); return; }
+  const sampleYears = Array.from({ length: years.lastYear - years.firstYear + 1 }, (_, i) => years.firstYear + i);
+  void loadHourlyMonth(selected, sampleYears, selectedMonth, fetchWithLimit((waiting) => {
+    if (nightKey === key) textStatus(status, waiting ? 'データ取得の上限に達したため少し待っています' : '過去の夜間雲量を取得しています。');
+  }), () => nightKey === key).then((hours) => {
+    if (nightKey !== key || year !== selectedYear) return;
+    let hasCloud = false;
+    for (const { date, day, windows } of nights) {
+      const cloud = historicalNightCloud(date, windows, sampleDateKeys(years, selectedMonth, day, smoothing), hours);
+      if (cloud.mean !== null) { hasCloud = true; if (cloud.mean <= 40) nightDates.add(date); }
+    }
+    textStatus(status, hasCloud ? `星空に向く夜 ${nightDates.size}日${compared ? '（地点1）' : ''}` : '夜間の雲量データがありません。');
+    renderMetrics();
+  }).catch(() => { if (nightKey === key) textStatus(status, '夜間の雲量を取得できませんでした。星空の検索を入れ直して再試行できます。'); });
 }
 
 function renderRule() {
@@ -120,7 +193,7 @@ async function refreshWeather() {
   const requestedDate = today;
   archive = null;
   index = noRecords;
-  forecast = null;
+  forecasts = {};
   forecastPending = true;
   archiveState = 'loading';
   taps = 0;
@@ -135,12 +208,13 @@ async function refreshWeather() {
     renderWeatherStatus();
   };
   const todayRequest = loadForecast(selected, requestedDate, fetchWithLimit(notifyWait('forecast'))).then((value) => {
-    if (request === weatherRequest) forecast = value;
+    if (request === weatherRequest) forecasts = value;
   }).catch(() => undefined).finally(() => {
     if (request !== weatherRequest) return;
     forecastPending = false;
     renderCharacter();
     renderWeatherStatus();
+    renderMetrics();
   });
   const archiveRequest = loadArchive(selected, now, fetchWithLimit(notifyWait('archive'))).then((value) => {
     if (request !== weatherRequest) return;
@@ -162,6 +236,8 @@ function setPlace(value: Place, suggestedName = value.name) {
   const changed = place.latitude !== value.latitude || place.longitude !== value.longitude;
   placeRequest += 1;
   place = value;
+  if (compared) { compared = undefined; renderCompare(); renderMetrics(); }
+  compareRequest += 1;
   saveDefault = suggestedName;
   textStatus(element('location-error'), '');
   textStatus(element('search-status'), '');
@@ -237,7 +313,7 @@ element('pick-map').addEventListener('click', async () => {
   try {
     const { openMapPicker } = await import('./map-picker.ts');
     button.disabled = false;
-    await openMapPicker(place, setPlace);
+    await openMapPicker(place, setPlace, today, archive?.elevation ?? 0);
   } catch {
     textStatus(element('location-error'), '地図を開けませんでした。');
   } finally {
@@ -268,7 +344,107 @@ function renderSaved() {
     return chip;
   }));
   renderIcons(node);
+  for (const [position, id] of ['compare-first', 'compare-second'].entries()) {
+    const input = element<HTMLSelectElement>(id);
+    const previous = input.value;
+    input.replaceChildren(...savedPlaces.map((item) => new Option(item.name, item.id)));
+    input.value = savedPlaces.some((item) => item.id === previous) ? previous : savedPlaces[position]?.id ?? '';
+  }
+  element<HTMLButtonElement>('compare-start').disabled = savedPlaces.length < 2;
+  if (compared?.some((member) => !savedPlaces.some((saved) => saved.id === member.place.id))) {
+    compared = undefined;
+    renderCompare();
+    renderMetrics();
+  }
+  if (savedPlaces.length < 2) textStatus(element('compare-message'), '比較するには地点を2つ保存してください。');
+  else if (!compared) textStatus(element('compare-message'), '');
 }
+
+function renderCompare() {
+  const key = element('compare-key');
+  key.hidden = !compared;
+  const unit = metric === 'temp' ? '℃' : metric === 'wind' ? 'km/h' : '%';
+  key.textContent = compared ? `左 1 ${compared[0].place.name}　右 2 ${compared[1].place.name}（${unit}）` : '';
+  element('compare-stop').hidden = !compared;
+}
+
+element('compare-start').addEventListener('click', async () => {
+  const request = ++compareRequest;
+  const first = savedPlaces.find(({ id }) => id === element<HTMLSelectElement>('compare-first').value);
+  const second = savedPlaces.find(({ id }) => id === element<HTMLSelectElement>('compare-second').value);
+  const status = element('compare-message');
+  if (!first || !second || (first.latitude === second.latitude && first.longitude === second.longitude)) {
+    textStatus(status, '異なる保存地点を2つ選んでください。');
+    return;
+  }
+  textStatus(status, '比較地点のデータを取得しています。');
+  const load = async (point: SavedPlace): Promise<Compared> => {
+    const fetcher = fetchWithLimit((waiting) => {
+      if (request === compareRequest) textStatus(status, waiting ? 'データ取得の上限に達したため少し待っています' : '比較地点のデータを取得しています。');
+    });
+    const weather = await loadArchive(point, now, fetcher);
+    const forecast = await loadForecast(point, today, fetcher).catch(() => ({}));
+    return { place: point, archive: weather, index: indexDailyWeather(weather.records), forecasts: forecast };
+  };
+  try {
+    const result = await Promise.all([load(first), load(second)]);
+    if (request !== compareRequest) return;
+    if (!result.every(({ place: member }) => savedPlaces.some(({ id }) => id === member.id))) {
+      textStatus(status, '保存地点が変わりました。比較する地点を選び直してください。');
+      return;
+    }
+    compared = result;
+    textStatus(status, '');
+    renderCompare();
+    renderMetrics();
+  } catch { if (request === compareRequest) textStatus(status, '比較地点のデータを取得できませんでした。'); }
+});
+
+element('compare-stop').addEventListener('click', () => {
+  compareRequest += 1;
+  compared = undefined;
+  textStatus(element('compare-message'), '');
+  renderCompare();
+  renderMetrics();
+  element('compare-start').focus();
+});
+
+function openDate(date: string) {
+  const years = historyRange(period, now);
+  const pair = compared;
+  if (pair) {
+    function member(side: 0 | 1): Parameters<typeof openDayDetail>[0] {
+      const entry = pair![side];
+      return { date, place: entry.place, index: entry.index, elevation: entry.archive.elevation ?? 0, years, ...weatherOptions(), alternate: () => member(side === 0 ? 1 : 0) };
+    }
+    openDayDetail(member(0));
+  } else openDayDetail({ date, place, index, years, elevation: archive?.elevation ?? 0, ...weatherOptions() });
+}
+
+element('calendar-days').addEventListener('click', (event) => {
+  const date = (event.target as Element).closest<HTMLButtonElement>('[data-date]')?.dataset.date;
+  if (date) openDate(date);
+});
+
+const filterMonth = element<HTMLSelectElement>('filter-month');
+filterMonth.replaceChildren(...Array.from({ length: 12 }, (_, i) => new Option(`${i + 1}月`, String(i + 1))));
+filterMonth.value = String(month);
+element('filter-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  filter = { month: Number(filterMonth.value), kinds: new Set(Array.from(document.querySelectorAll<HTMLInputElement>('#filter-days input:checked'), (input) => input.value)), min: Number(element<HTMLInputElement>('filter-rate').value) };
+  setMonth(dateKey(year, filter.month, 1));
+});
+element('filter-clear').addEventListener('click', () => { filter = undefined; renderMetrics(); });
+element('filter-results').addEventListener('click', (event) => {
+  const date = (event.target as Element).closest<HTMLButtonElement>('[data-candidate]')?.dataset.candidate;
+  if (date) openDate(date);
+});
+element('stargazing').addEventListener('click', () => {
+  nightEnabled = !nightEnabled;
+  element('stargazing').setAttribute('aria-pressed', String(nightEnabled));
+  element('stargazing').textContent = nightEnabled ? '星空の検索を解除' : '星空に向く夜を調べる';
+  renderMetrics();
+});
 
 saveButton.addEventListener('click', () => {
   saveForm.hidden = !saveForm.hidden;
@@ -304,6 +480,7 @@ function setMetric(value: Metric) {
     button.tabIndex = active ? 0 : -1;
   }
   element('metrics-panel').setAttribute('aria-labelledby', `tab-${value}`);
+  if (compared) renderCompare();
   renderMetrics();
 }
 
@@ -355,10 +532,24 @@ motion.addEventListener('change', () => renderCharacter());
 function updateToday() {
   const current = todayInTokyo();
   if (current === today) return;
+  const yearChanged = current.slice(0, 4) !== today.slice(0, 4);
   const wasThisMonth = year === Number(today.slice(0, 4)) && month === Number(today.slice(5, 7));
   today = current;
   now = new Date();
   moon = noonMoon(today);
+  if (compared) {
+    const pair = compared;
+    if (yearChanged) {
+      compared = undefined;
+      compareRequest += 1;
+      renderCompare();
+    } else for (const entry of pair) {
+      entry.forecasts = {};
+      void loadForecast(entry.place, current, fetchWithLimit(() => {})).then((value) => {
+        if (compared === pair && today === current) { entry.forecasts = value; renderMetrics(); }
+      }).catch(() => undefined);
+    }
+  }
   if (wasThisMonth) setMonth(today);
   void refreshWeather();
 }

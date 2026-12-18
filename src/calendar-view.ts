@@ -3,20 +3,37 @@ import { japaneseHolidays } from './holidays.ts';
 import { calendarMonth, compareSunshinePeriods, monthlySummaries } from './statistics.ts';
 import type { DailyWeather } from './open-meteo.ts';
 import { element, renderIcons } from './ui.ts';
+import { moonSvg } from './astronomy.ts';
+import { forecastWeather } from './weather-data.ts';
+import type { CalendarForecast } from './weather-data.ts';
 
-export type Metric = 'sunny' | 'rain' | 'temp';
-export const metricNames = { sunny: '晴天率', rain: '降水率', temp: '気温' } as const;
-const metrics = { sunny: 'sunnyRate', rain: 'rainRate', temp: 'high' } as const;
-const ranges = { sunny: [10, 85], rain: [0, 70], temp: [-5, 30] } as const;
+export type Metric = keyof typeof metricNames;
+export const metricNames = { sunny: '晴天率', rain: '降水率', temp: '気温', cloud: '雲量', wind: '風速', humidity: '湿度', snow: '降雪率' } as const;
+const metrics = { sunny: 'sunnyRate', rain: 'rainRate', temp: 'high', cloud: 'cloudCover', wind: 'windSpeed', humidity: 'humidity', snow: 'snowfallRate' } as const;
+const ranges = { sunny: [10, 85], rain: [0, 70], temp: [-5, 30], cloud: [0, 100], wind: [0, 40], humidity: [0, 100], snow: [0, 100] } as const;
 const signs = { 晴れやすい: '◎', ふつう: '○', 崩れやすい: '▽' } as const;
 const allLevels = [0, 1, 2, 3, 4, 5, 6];
+const numericPart = (value: string) => value.replace(/[℃%]$/, '');
 
 type Month = ReturnType<typeof calendarMonth>;
 type Monthly = ReturnType<typeof monthlySummaries>;
-type Settings = {
+export type DailyIndex = ReadonlyMap<string, DailyWeather>;
+export type Settings = {
   year: number; month: number; metric: Metric; today: string; firstYear: number; lastYear: number;
   smoothing: boolean; sunshineThreshold: number; loading: boolean;
+  comparison?: DailyIndex; forecast: Readonly<Record<string, CalendarForecast>>; secondForecast?: Readonly<Record<string, CalendarForecast>>;
+  stars: ReadonlySet<string>; filtered: ReadonlySet<string>;
 };
+
+function metricValue(metric: Metric, value: number | null) {
+  if (metric === 'wind') return value === null ? '—' : `${Math.round(value)}`;
+  if (metric === 'cloud' || metric === 'humidity') return value === null ? '—' : `${Math.round(value)}%`;
+  return format(value, metric === 'temp' ? '℃' : '%');
+}
+
+function chartValue(metric: Metric, value: number) {
+  return metric === 'sunny' || metric === 'rain' || metric === 'snow' ? value * 100 : value;
+}
 
 function format(value: number | null, unit: '%' | '℃') {
   return value === null ? '—' : `${unit === '%' ? Math.round(value * 100) : value}${unit}`;
@@ -25,17 +42,17 @@ function format(value: number | null, unit: '%' | '℃') {
 function colorLevel(metric: Metric, value: number | null) {
   if (value === null) return '';
   const [min, max] = ranges[metric];
-  const scale = metric === 'temp' ? value : value * 100;
+  const scale = chartValue(metric, value);
   return Math.max(0, Math.min(6, Math.round(6 * (scale - min) / (max - min))));
 }
 
-function renderDays(index: ReadonlyMap<string, DailyWeather>, data: Month, settings: Settings) {
+function renderDays(index: DailyIndex, data: Month, comparison: Month | undefined, settings: Settings) {
   const { year, month, metric, today, lastYear, smoothing, sunshineThreshold, loading } = settings;
   const holidays = new Map(japaneseHolidays(year).map((holiday) => [holiday.date, holiday.name]));
   const start = weekday(dateKey(year, month, 1));
   const stars = new Set((metric === 'rain' ? data.rainTop : data.sunnyTop).map(({ day }) => day));
   const days = element('calendar-days');
-  days.setAttribute('role', 'list');
+  days.setAttribute('role', 'group');
   days.setAttribute('aria-label', `${year}年${month}月の${metricNames[metric]}`);
   days.innerHTML = '<div class="gap-cell" aria-hidden="true"></div>'.repeat(start) + data.days.map((day) => {
     const date = dateKey(year, month, day.day);
@@ -43,35 +60,47 @@ function renderDays(index: ReadonlyMap<string, DailyWeather>, data: Month, setti
     const dow = weekday(date);
     const weekend = holiday || dow === 0 ? 'sunday' : dow === 6 ? 'saturday' : '';
     const value = day[metrics[metric]];
-    const main = format(value, metric === 'temp' ? '℃' : '%');
+    const main = metricValue(metric, value);
+    const temperature = metric === 'temp' || metric === 'sunny' || metric === 'rain';
     const sub = metric === 'temp' ? format(day.low, '℃') : `${day.high ?? '—'}/${day.low ?? '—'}`;
     const trend = day.sampleCount ? compareSunshinePeriods(index, lastYear, month, day.day, { smoothing, sunshineThreshold }).trend : null;
     const trendText = trend === '↑' ? '直近10年で晴天率が上昇' : '直近10年で晴天率が低下';
-    const starred = stars.has(day.day) && metric !== 'temp';
+    const starred = stars.has(day.day) && (metric === 'sunny' || metric === 'rain');
+    const other = comparison?.days[day.day - 1];
+    const otherValue = other ? metricValue(metric, other[metrics[metric]]) : '';
+    const predictions = [settings.forecast[date], settings.secondForecast?.[date]];
+    const forecast = predictions.flatMap((item, side) => {
+      if (!item) return [];
+      const weather = forecastWeather(item, sunshineThreshold);
+      return weather ? [`${comparison ? `${side + 1} ` : ''}${weather} ${item.high ?? '—'}/${item.low ?? '—'}`] : [];
+    });
+    const night = settings.stars.has(date);
     const label = [
       `${month}月${day.day}日`, holiday, date === today ? '今日' : '', `${metricNames[metric]} ${main}`,
-      metric === 'temp' ? `平均最低 ${sub}` : `平均最高／最低 ${sub}℃`, day.rating, trend ? trendText : '',
-      starred ? '上位3日' : '', `${day.sampleCount}サンプル`,
+      other ? `地点2 ${otherValue}` : '', temperature && !other ? (metric === 'temp' ? `平均最低 ${sub}` : `平均最高／最低 ${sub}℃`) : '', day.rating, trend ? trendText : '',
+      starred ? '上位3日' : '', night ? '星空に向く夜' : '', ...forecast, `${day.sampleCount}サンプル`,
     ].filter(Boolean).join('、');
-    return `<div role="listitem" aria-label="${label}" class="cell${holiday ? ' has-holiday' : ''}${date === today ? ' today' : ''}${loading ? ' skeleton' : ''}" data-date="${date}" data-mode="${metric}" data-level="${colorLevel(metric, value)}">
-      <div class="cell-top"><div class="date-part ${weekend}"><span class="date-number">${day.day}</span>${holiday ? `<span class="holiday-name">${holiday}</span>` : ''}</div>
-      <span class="cell-marks">${trend ? `<span title="${trendText}">${trend}</span>` : ''}${starred ? '<span class="star" title="上位3日"><i data-lucide="star"></i></span>' : ''}</span></div>
-      <span class="main-value">${main}</span><span class="sub-value">${sub}${metric === 'temp' ? '' : '<span class="sub-unit">℃</span>'}</span>
+    return `<button type="button" aria-label="${label}" class="cell${holiday ? ' has-holiday' : ''}${date === today ? ' today' : ''}${loading ? ' skeleton' : ''}${settings.filtered.has(date) ? ' candidate-day' : ''}${other ? ' paired-cell' : ''}" data-date="${date}" data-mode="${metric}" data-level="${colorLevel(metric, value)}">
+      <span class="cell-top"><span class="date-part ${weekend}"><span class="date-number">${day.day}</span>${holiday ? `<span class="holiday-name"><span class="holiday-full">${holiday}</span><span class="holiday-short">${[...holiday].slice(0, 4).join('')}</span></span>` : ''}</span>
+      <span class="cell-marks">${trend ? `<span title="${trendText}">${trend}</span>` : ''}${starred ? '<span class="star" title="上位3日"><i data-lucide="star"></i></span>' : ''}${night ? '<span class="night-star" title="星空に向く夜">✧</span>' : ''}</span></span>
+      ${other ? `<span class="paired-values"><span data-mode="${metric}" data-level="${colorLevel(metric, value)}">${numericPart(main)}</span><span data-mode="${metric}" data-level="${colorLevel(metric, other[metrics[metric]])}">${numericPart(otherValue)}</span></span>` : `<span class="main-value">${main}</span>${temperature ? `<span class="sub-value">${sub}${metric === 'temp' ? '' : '<span class="sub-unit">℃</span>'}</span>` : ''}`}
       ${day.rating ? `<span class="rating" title="${day.rating}"><span class="rating-label">${day.rating}</span><span class="rating-sign">${signs[day.rating]}</span></span>` : ''}
-    </div>`;
+      <span class="cell-moon">${moonSvg(date)}</span>${forecast.length ? `<span class="cell-forecast"><span>予報</span>${forecast.map((line) => `<span>${line}</span>`).join('')}</span>` : ''}
+    </button>`;
   }).join('');
   renderIcons(days);
 }
 
 function renderLegend(metric: Metric) {
   const [min, max] = ranges[metric];
-  const unit = metric === 'temp' ? '℃' : '%';
+  const unit = metric === 'temp' ? '℃' : metric === 'wind' ? 'km/h' : '%';
   const legend = element('calendar-legend');
   legend.innerHTML = `<span class="legend-scale">${min}${unit}<span class="scale-bar" aria-hidden="true">${allLevels.map((level) => `<i data-mode="${metric}" data-level="${level}"></i>`).join('')}</span>${max}${unit}</span>
-    ${metric !== 'temp' ? `<span class="legend-item"><i data-lucide="star"></i>${metric === 'rain' ? '雨になりやすい日' : '晴れやすい日'}</span>` : ''}
+    ${metric === 'sunny' || metric === 'rain' ? `<span class="legend-item"><i data-lucide="star"></i>${metric === 'rain' ? '雨になりやすい日' : '晴れやすい日'}</span>` : ''}
     <span class="legend-item"><span class="today-dot"></span>今日</span><span class="legend-item"><span class="weekend-dot saturday">土</span><span class="weekend-dot sunday">日・祝</span></span>
     <span>◎ 晴れやすい　○ ふつう　▽ 崩れやすい</span><span>↑↓ 直近10年の晴天率の変化</span>
-    <span>${metric === 'temp' ? '下段は平均最低気温（℃）' : '下段は平均最高／最低気温（℃）'}</span>`;
+    <span>✧ 星空に向く夜</span><span>予報は最高／最低気温（℃）</span>
+    ${metric === 'temp' ? '<span>下段は平均最低気温（℃）</span>' : metric === 'sunny' || metric === 'rain' ? '<span>下段は平均最高／最低気温（℃）</span>' : ''}`;
   renderIcons(legend);
 }
 
@@ -79,56 +108,66 @@ function daysList(days: Month['days'], key: 'sunnyRate' | 'rainRate', empty: str
   return days.length ? `<ol>${days.map((day) => `<li>${day.day}日　${format(day[key], '%')}</li>`).join('')}</ol>` : `<p class="muted">${empty}</p>`;
 }
 
-function renderSummary(data: Month, settings: Settings) {
+function summaryContents(data: Month, settings: Settings) {
   const { summary } = data;
-  const { month, metric, firstYear, lastYear, smoothing, sunshineThreshold, loading } = settings;
-  const node = element('month-summary');
-  element('summary-title').textContent = `${month}月のサマリー`;
+  const { month, metric, firstYear, lastYear, smoothing, sunshineThreshold } = settings;
   const stats = [
     ['晴天率', format(summary.sunnyRate, '%'), 'sunny'], ['降水率', format(summary.rainRate, '%'), 'rain'],
     ['平均最高', format(summary.high, '℃'), 'temp'], ['平均最低', format(summary.low, '℃'), 'temp'],
   ];
-  node.innerHTML = `<dl class="summary-metrics">${stats.map(([label, value, key]) => `<div${metric === key ? ' class="active"' : ''}><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
+  if (['cloud', 'wind', 'humidity', 'snow'].includes(metric)) stats.unshift([metricNames[metric], `${metricValue(metric, summary[metrics[metric]])}${metric === 'wind' && summary.windSpeed !== null ? ' km/h' : ''}`, metric]);
+  return `<dl class="summary-metrics">${stats.map(([label, value, key]) => `<div${metric === key ? ' class="active"' : ''}><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
     <div class="top-days"><div><h3>晴れやすい日TOP3</h3>${daysList(data.sunnyTop, 'sunnyRate', summary.sampleCount ? 'はっきり晴れやすい日はありません' : '集計データなし')}</div>
     <div><h3>雨になりやすい日TOP3</h3>${daysList(data.rainTop, 'rainRate', summary.sampleCount ? 'はっきり雨になりやすい日はありません' : '集計データなし')}</div></div>
     <p class="summary-note">${firstYear}〜${lastYear}年の${month}月${summary.sampleCount ? `・${summary.sampleCount}サンプル` : ''}。日照率${Math.round(sunshineThreshold * 100)}%以上で晴れ。日別の平滑化${smoothing ? 'あり（前後3日）' : 'なし'}。</p>`;
-  node.classList.toggle('data-values', !loading);
 }
 
 function renderChart(data: Monthly, { month, metric }: Settings) {
   element('chart-title').textContent = metric === 'temp' ? '月別の平均最高・最低気温' : `月別の${metricNames[metric]}`;
   const temperatures = data.flatMap(({ high, low }) => [high, low]).filter((value) => value !== null);
   const min = metric === 'temp' ? Math.min(-5, ...temperatures) : 0;
-  const max = metric === 'temp' ? Math.max(30, ...temperatures) : 100;
+  const max = metric === 'temp' ? Math.max(30, ...temperatures) : metric === 'wind' ? Math.max(40, ...data.map((item) => item.windSpeed ?? 0)) : 100;
   const percent = (value: number) => 100 * value / (max - min);
-  const plotBar = (value: number | null, cls = '') => value === null ? '' :
-    `<span class="bar ${cls}" style="--bar:${percent(Math.abs(value))}%;--bottom:${percent(Math.min(0, value) - min)}%"></span>`;
+  const plotBar = (value: number | null, label: string, cls = '') => value === null ? '' :
+    `<span class="bar ${cls}" style="--bar:${percent(Math.abs(value))}%;--bottom:${percent(Math.min(0, value) - min)}%"><span class="bar-value">${label}</span></span>`;
   const node = element('monthly-chart');
   node.innerHTML = `<div class="graph" data-mode="${metric}"><div class="chart-bars">${data.map((item) => {
     const value = item[metrics[metric]];
-    const readable = metric === 'temp' ? `最高 ${format(value, '℃')}・最低 ${format(item.low, '℃')}` : format(value, '%');
-    const bar = metric === 'temp' ? plotBar(item.high) + plotBar(item.low, 'low-bar') : plotBar(value === null ? null : value * 100);
+    const readable = metric === 'temp' ? `最高 ${format(value, '℃')}・最低 ${format(item.low, '℃')}` : metricValue(metric, value);
+    const bar = metric === 'temp' ? plotBar(item.high, String(item.high)) + plotBar(item.low, String(item.low), 'low-bar') : plotBar(value === null ? null : chartValue(metric, value), readable);
     return `<button type="button" class="chart-bar" data-month="${item.month}" aria-current="${item.month === month}" aria-label="${item.month}月 ${readable}を表示" title="${item.month}月 ${readable}">
       <span class="bar-area" aria-hidden="true" style="--baseline:${percent(-min)}%">${bar}</span><span>${item.month}月</span></button>`;
   }).join('')}</div><div class="graph-key">
-    ${metric === 'temp' ? '<span><i></i>平均最高</span><span><i class="low-bar"></i>平均最低</span>' : ''}
-    <span>${min}${metric === 'temp' ? '℃' : '%'}〜${max}${metric === 'temp' ? '℃' : '%'}</span></div></div>`;
+    ${metric === 'temp' ? '<span><i></i>平均最高（℃）</span><span><i class="low-bar"></i>平均最低（℃）</span>' : metric === 'wind' ? '<span>km/h</span>' : ''}</div></div>`;
 }
 
 let previousMonthKey = '';
 
-export function renderCalendar(index: ReadonlyMap<string, DailyWeather>, settings: Settings) {
+export function renderCalendar(index: DailyIndex, settings: Settings, labels?: [string, string]) {
   const { year, month, metric, sunshineThreshold } = settings;
   const years = { firstYear: settings.firstYear, lastYear: settings.lastYear };
   const data = calendarMonth(index, years, year, month, settings);
+  const comparison = settings.comparison && calendarMonth(settings.comparison, years, year, month, settings);
   element('month-title').textContent = `${year}年${month}月`;
   element<HTMLButtonElement>('prev-month').disabled = year === 2016 && month === 1;
   element<HTMLButtonElement>('next-month').disabled = year === 2099 && month === 12;
   const grid = element('calendar-days');
   grid.dataset.loading = String(settings.loading);
-  renderDays(index, data, settings);
+  renderDays(index, data, comparison, settings);
   renderLegend(metric);
-  renderSummary(data, settings);
+  const summary = element('month-summary');
+  element('summary-title').textContent = `${month}月のサマリー`;
+  if (comparison && labels) {
+    const sections = [data, comparison].map((entry, i) => {
+      const section = document.createElement('section');
+      section.innerHTML = `<h3></h3>${summaryContents(entry, settings)}`;
+      section.querySelector('h3')!.textContent = `${i + 1} ${labels[i]}`;
+      return section;
+    });
+    summary.replaceChildren(...sections);
+  } else summary.innerHTML = summaryContents(data, settings);
+  summary.classList.toggle('paired-summary', !!comparison);
+  element<HTMLButtonElement>('tab-snow').classList.toggle('quiet-tab', !data.summary.snowfallRate && !comparison?.summary.snowfallRate);
   renderChart(monthlySummaries(index, years, sunshineThreshold), settings);
   const key = `${year}:${month}:${metric}:${settings.loading}:${settings.firstYear}:${settings.smoothing}:${sunshineThreshold}`;
   if (key !== previousMonthKey && !settings.loading) {
