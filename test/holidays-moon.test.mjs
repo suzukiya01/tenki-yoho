@@ -4,7 +4,7 @@ import test from 'node:test';
 import { dateKey, japaneseHolidays, moonAgeName } from '../src/index.ts';
 
 const csv = readFileSync(new URL('./fixtures/cabinet-office-2016-2027.csv', import.meta.url), 'utf8');
-const officialHolidays = csv.trim().split('\n').map((row) => {
+const officialHolidays = csv.trim().split(/\r?\n/).map((row) => {
   const [day, name] = row.split(',');
   return { date: dateKey(...day.split('/').map(Number)), name };
 });
