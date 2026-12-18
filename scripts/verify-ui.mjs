@@ -68,7 +68,7 @@ async function scenario(width, { date = '2026-12-18', type = 'sunny', rateLimit 
     if (type === 'unknown') return route.fulfill({ status: 503, headers: cors });
     return route.fulfill({ headers: cors, json: todayForecast(date, type) });
   });
-  await page.goto('http://127.0.0.1:4174/');
+  await page.goto('http://127.0.0.1:4174/tenki-yoho/');
   return { context, page, calls };
 }
 

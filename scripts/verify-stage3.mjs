@@ -124,7 +124,7 @@ try {
       const body = await image;
       return body ? route.fulfill({ contentType: 'image/png', body }) : route.fulfill({ status: 404 });
     });
-    await page.goto('http://127.0.0.1:4175/');
+    await page.goto('http://127.0.0.1:4175/tenki-yoho/');
     await ready(page, '東京駅');
     await page.locator('[data-date="2026-12-18"] .cell-forecast').waitFor();
     assert.equal(hourlyCalls, 0);

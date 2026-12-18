@@ -143,7 +143,7 @@ function displayedYears() {
 }
 
 function linkForCurrentView() {
-  return sharedLink(new URL(`${import.meta.env.BASE_URL}view`, location.origin).href, {
+  return sharedLink(new URL(import.meta.env.BASE_URL, location.origin).href, {
     place: compared?.[0].place ?? place, comparison: compared?.[1].place, year, month, metric, period,
     smoothing: smoothInput.checked, threshold: Number(thresholdInput.value),
   });

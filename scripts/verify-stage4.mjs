@@ -7,6 +7,7 @@ import { preview } from 'vite';
 import { readSharedView, sharedLink } from '../src/share.ts';
 
 const output = 'docs/screenshots';
+const skipScreenshots = process.env.TENKI_SKIP_SCREENSHOTS === '1';
 const temp = path.resolve('.browser-tmp');
 await mkdir(temp, { recursive: true });
 await mkdir(output, { recursive: true });
@@ -24,17 +25,19 @@ const forecast = await data(process.env.TENKI_FORECAST_JSON ?? 'stage3-forecast.
 const hourlyDir = process.env.TENKI_HOURLY_DIR ?? 'stage4-hourly.download';
 const hourly = new Map(await Promise.all(Array.from({ length: 10 }, async (_, i) => [2016 + i, await data(path.join(hourlyDir, `${2016 + i}.json`))])));
 const origin = 'http://127.0.0.1:4176';
+const appPath = '/tenki-yoho/';
 const place = { latitude: 35.6812, longitude: 139.7671, name: '東京駅' };
 const comparison = { latitude: 34.9966, longitude: 135.7727, name: '京都市東山区' };
 const view = { place, comparison, year: 2027, month: 6, metric: 'sunny', period: 10, smoothing: true, threshold: 40 };
-const url = sharedLink(`${origin}/view`, view);
+const url = sharedLink(`${origin}${appPath}`, view);
 const manifest = await data('dist/manifest.webmanifest');
 assert.equal(manifest.name, '天気図を見ない天気予報');
 assert.equal(manifest.short_name, '天気図なし予報');
-assert.ok(manifest.icons.some(({ src, purpose }) => src === 'pwa-192.png' && purpose === 'any'));
-assert.ok(manifest.icons.some(({ src, purpose }) => src === 'pwa-maskable-512.png' && purpose === 'maskable'));
+assert.equal(manifest.start_url, appPath);
+assert.equal(manifest.scope, appPath);
+assert.ok(manifest.icons.some(({ src, purpose }) => src === `${appPath}pwa-192.png` && purpose === 'any'));
+assert.ok(manifest.icons.some(({ src, purpose }) => src === `${appPath}pwa-maskable-512.png` && purpose === 'maskable'));
 assert.match(await readFile('dist/_headers', 'utf8'), /X-Robots-Tag: noindex, nofollow/);
-assert.match(await readFile('dist/_redirects', 'utf8'), /\/view \/index\.html 200/);
 
 const tiles = new Map();
 const errors = [];
@@ -45,6 +48,7 @@ let browser;
 async function capture(page, width, mode, fullPage = true) {
   await page.mouse.move(0, 0);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+  if (skipScreenshots) return;
   await page.screenshot({ path: `${output}/stage4-${width}-${mode}.png`, fullPage, animations: 'disabled' });
 }
 
@@ -68,7 +72,7 @@ async function createPrintPreview(page, width) {
   assert.match(pdf, /Pages:\s+1\b/);
   const size = pdf.match(/Page size:\s+([\d.]+) x ([\d.]+) pts/);
   assert.ok(size && Math.abs(Number(size[1]) - 841.89) < 2 && Math.abs(Number(size[2]) - 595.28) < 2, pdf);
-  poppler('pdftoppm', ['-gray', '-png', '-r', '128', '-singlefile', filename, `${output}/stage4-${width}-print`]);
+  if (!skipScreenshots) poppler('pdftoppm', ['-gray', '-png', '-r', '128', '-singlefile', filename, `${output}/stage4-${width}-print`]);
 }
 
 try {
@@ -161,6 +165,7 @@ try {
     await page.getByRole('button', { name: 'リンクをコピー' }).click();
     await page.getByText('リンクをコピーしました', { exact: true }).waitFor();
     const copied = await page.evaluate(() => navigator.clipboard.readText());
+    assert.equal(new URL(copied).pathname, appPath);
     assert.deepEqual(readSharedView(new URL(copied).search), { ...view, metric: 'humidity', period: 20, smoothing: false, threshold: 41 });
     await page.goto(copied);
     await page.locator('.paired-summary').waitFor();
@@ -185,7 +190,7 @@ try {
     assert.deepEqual(await page.locator('#dayparts strong').allTextContents(), ['64%', '76%', '60%']);
     await page.keyboard.press('Escape');
     await capture(page, width, 'offline');
-    await page.goto(origin);
+    await page.goto(`${origin}${appPath}`);
     await page.getByRole('heading', { name: '東京駅', exact: true }).waitFor();
     await page.getByRole('button', { name: '東京駅', exact: true }).click();
     await page.waitForFunction(() => document.querySelector('#calendar-days')?.dataset.loading === 'false');
