@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#1E2A44" />
+    <title>天気図を見ない天気予報</title>
+  </head>
+  <body>
+    <header class="hero">
+      <div class="shell hero-inner">
+        <div class="hero-top">
+          <h1><i data-lucide="sun"></i>天気図を見ない天気予報</h1>
+          <p id="moon-label" class="moon-label"><i data-lucide="moon"></i><span></span></p>
+        </div>
+        <div class="hero-bottom">
+          <button id="character" class="character" type="button" aria-label="チワワのひとことを切り替える">
+            <span class="moonlight" aria-hidden="true"></span>
+            <img id="character-tail" class="tail" alt="" />
+            <img id="character-body" class="stand" alt="" />
+          </button>
+          <div class="speech">
+            <p id="character-line" class="bubble" aria-live="polite"></p>
+            <p id="character-weather" class="today-weather"></p>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="shell main-content">
+      <section class="panel location" aria-labelledby="place-title">
+        <div class="location-heading">
+          <div class="location-title">
+            <i data-lucide="map-pin"></i>
+            <div>
+              <h2 id="place-title">東京駅</h2>
+              <p class="coordinates"><span id="place-coordinates"></span><span id="place-elevation"></span></p>
+            </div>
+          </div>
+          <div class="place-actions">
+            <button id="locate" type="button"><i data-lucide="locate-fixed"></i>現在地</button>
+            <button id="pick-map" type="button"><i data-lucide="map"></i>地図でピン</button>
+            <button id="save-place" type="button" aria-expanded="false" aria-controls="save-form"><i data-lucide="bookmark"></i>保存</button>
+          </div>
+        </div>
+        <p id="location-error" class="inline-error" role="status" hidden></p>
+        <form id="search-form" class="inline-form">
+          <label for="place-search" class="sr-only">住所・地名</label>
+          <input id="place-search" type="search" placeholder="例：上高地、京都市東山区、富士山" maxlength="100" required />
+          <button id="search-submit" type="submit" class="primary"><i data-lucide="search"></i>検索</button>
+        </form>
+        <p id="search-status" class="muted" role="status" hidden></p>
+        <ul id="search-results" class="search-results" aria-label="検索結果" hidden></ul>
+        <form id="save-form" class="inline-form" hidden>
+          <label for="save-name" class="sr-only">保存地点の名前</label>
+          <input id="save-name" type="text" maxlength="48" required placeholder="保存地点の名前" />
+          <button type="submit" class="primary">この名前で保存</button>
+        </form>
+        <ul id="saved-places" class="saved-places" aria-label="保存地点" hidden></ul>
+      </section>
+
+      <section class="panel settings" aria-label="集計設定">
+        <div class="metric-tabs" role="tablist" aria-label="表示する指標">
+          <button id="tab-sunny" type="button" role="tab" aria-selected="true" aria-controls="metrics-panel" data-metric="sunny"><i data-lucide="sun"></i>晴天率</button>
+          <button id="tab-rain" type="button" role="tab" aria-selected="false" aria-controls="metrics-panel" tabindex="-1" data-metric="rain"><i data-lucide="droplet"></i>降水率</button>
+          <button id="tab-temp" type="button" role="tab" aria-selected="false" aria-controls="metrics-panel" tabindex="-1" data-metric="temp"><i data-lucide="thermometer"></i>気温</button>
+          <button type="button" role="tab" aria-selected="false" disabled><i data-lucide="cloud"></i>雲量 <small>準備中</small></button>
+          <button type="button" role="tab" aria-selected="false" disabled><i data-lucide="wind"></i>風速 <small>準備中</small></button>
+          <button type="button" role="tab" aria-selected="false" disabled><i data-lucide="waves"></i>湿度 <small>準備中</small></button>
+          <button type="button" role="tab" aria-selected="false" disabled><i data-lucide="snowflake"></i>降雪率 <small>準備中</small></button>
+        </div>
+        <div class="settings-body">
+          <div class="options">
+            <label class="period">集計期間 <select id="period"><option value="5">過去5年</option><option value="10" selected>過去10年</option><option value="20">過去20年</option><option value="30">過去30年</option></select></label>
+            <label class="smooth"><input id="smoothing" type="checkbox" role="switch" checked /><span class="switch-track" aria-hidden="true"></span><span>前後3日を含めて平滑化<small>（1日あたりのサンプル数×7）</small></span></label>
+            <label class="threshold" for="threshold"><span>晴れ判定 <output id="threshold-value" for="threshold">40%</output></span><input id="threshold" type="range" min="0" max="100" value="40" /></label>
+          </div>
+          <p id="weather-rule" class="rule"><i data-lucide="info"></i><span></span></p>
+        </div>
+      </section>
+
+      <div id="metrics-panel" role="tabpanel" aria-labelledby="tab-sunny">
+        <section class="panel calendar-panel" aria-labelledby="month-title">
+          <div class="calendar-heading">
+            <h2 id="month-title"></h2>
+            <div class="month-controls">
+              <button id="prev-month" type="button" aria-label="前月"><i data-lucide="chevron-left"></i></button>
+              <button id="this-month" type="button">今月</button>
+              <button id="next-month" type="button" aria-label="翌月"><i data-lucide="chevron-right"></i></button>
+            </div>
+          </div>
+          <p id="data-status" role="status" hidden></p>
+          <button type="button" id="retry" hidden>データ取得を再試行</button>
+          <div class="week-head" aria-hidden="true"><span class="sunday">日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span class="saturday">土</span></div>
+          <div id="calendar-days" class="calendar-days"></div>
+          <div id="calendar-legend" class="calendar-legend"></div>
+        </section>
+
+        <section class="panel summary-panel" aria-labelledby="summary-title">
+          <h2 id="summary-title">月サマリー</h2>
+          <div id="month-summary"></div>
+        </section>
+
+        <section class="panel chart-panel" aria-labelledby="chart-title">
+          <h2 id="chart-title">月別の晴天率</h2>
+          <div id="monthly-chart"></div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="shell footer">
+      <p>気象データ：<a href="https://open-meteo.com/en/docs/historical-weather-api">Open-Meteo Historical Weather API</a>（ERA5 再解析ほか）、<a href="https://open-meteo.com/en/docs">Open-Meteo Forecast API</a>（今日の予報）。地図：<a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院</a>／<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>。住所検索：国土地理院 住所検索API・<a href="https://operations.osmfoundation.org/policies/nominatim/">Nominatim</a>。</p>
+      <p>値は約9〜25km格子の再解析データに基づく推定で、山間部や海沿いでは実際の観測と差が出ることがあります。</p>
+    </footer>
+
+    <dialog id="map-dialog" aria-labelledby="map-title">
+      <div class="map-heading"><h2 id="map-title">地図で地点を選ぶ</h2><button id="close-map" type="button" aria-label="地図を閉じる" autofocus><i data-lucide="x"></i></button></div>
+      <div id="map-canvas" aria-label="地点選択の地図"></div>
+      <div class="map-selection">
+        <div aria-live="polite"><p id="pin-coordinates"></p><p id="pin-address"></p></div>
+        <div class="map-buttons"><button id="center-pin" type="button">地図の中央にピン</button><button id="confirm-pin" type="button" class="primary" disabled>この地点で表示</button></div>
+      </div>
+    </dialog>
+    <div id="toast" class="toast" role="status" hidden></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
