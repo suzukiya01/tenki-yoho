@@ -10,6 +10,7 @@
     "verify:tokyo": "node scripts/verify-tokyo.mjs",
     "verify:ui": "node scripts/verify-ui.mjs",
     "verify:stage3": "node scripts/verify-stage3.mjs",
+    "verify:stage4": "node scripts/verify-stage4.mjs",
     "typecheck": "tsc --noEmit",
     "build": "vite build"
   },
@@ -21,11 +22,17 @@
     "@types/node": "^24.19.5",
     "playwright-core": "^1.66.1",
     "typescript": "^7.1.2",
-    "vite": "^8.4.4"
+    "vite": "^8.4.4",
+    "vite-plugin-pwa": "^2.0.0"
   },
   "dependencies": {
     "astronomy-engine": "^2.1.19",
     "leaflet": "^1.9.4",
     "lucide": "^1.94.0"
+  },
+  "overrides": {
+    "workbox-build": {
+      "glob": "^15.0.8"
+    }
   }
 }

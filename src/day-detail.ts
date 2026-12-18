@@ -9,6 +9,7 @@ import { calendarMonth, classifyWeather, compareSunshinePeriods, sampleDateKeys,
 import type { YearRange } from './statistics.ts';
 import { element, textStatus } from './ui.ts';
 import { fetchWithLimit, loadHourlyMonth } from './weather-data.ts';
+import { googleCalendarLink } from './share.ts';
 
 const dialog = element<HTMLDialogElement>('day-dialog');
 let generation = 0;
@@ -16,11 +17,12 @@ let swipe: { x: number; y: number; top: number } | undefined;
 
 function rate(value: number | null) { return value === null ? '—' : `${Math.round(value * 100)}%`; }
 function measurement(value: number | null | undefined, unit: string) { return value == null ? '—' : `${value}${unit}`; }
+function temperature(value: number | null | undefined) { return value == null ? '—' : value.toFixed(1); }
 function windowText(window: TimeWindow | null, date: string) { return window ? `${tokyoTime(window.start, date)}〜${tokyoTime(window.end, date)}` : '—'; }
 
 type Detail = {
   date: string; place: Place; elevation: number; years: YearRange; index: ReadonlyMap<string, DailyWeather>;
-  smoothing: boolean; sunshineThreshold: number;
+  smoothing: boolean; sunshineThreshold: number; shareUrl: string;
   alternate?: () => Detail;
 };
 
@@ -52,7 +54,7 @@ export function openDayDetail(detail: Detail) {
     <p class="detail-quote"></p>
     <section><h3>各年の天気</h3><div class="weather-strip" aria-label="各年の天気">${weatherRows.map(({ key, weather, tone }) => `<span class="strip-${tone}" title="${key.slice(0, 4)}年 ${weather ?? '欠測'}">${key.slice(2, 4)}</span>`).join('')}</div>
     <div class="strip-key"><span class="strip-sunny">晴れ</span><span class="strip-cloud">くもり</span><span class="strip-rain">雨</span></div>
-    <table class="weather-table"><thead><tr><th scope="col">年</th><th scope="col">天気</th><th scope="col">日照率</th><th scope="col">降水量</th><th scope="col">最高／最低</th></tr></thead><tbody>${weatherRows.map(({ key, weather, ratio, sample }) => `<tr><th scope="row">${key.slice(0, 4)}</th><td>${weather ?? '—'}</td><td>${rate(ratio)}</td><td>${measurement(sample?.precipitation, 'mm')}</td><td>${measurement(sample?.high, '')}／${measurement(sample?.low, '℃')}</td></tr>`).join('')}</tbody></table></section>
+    <table class="weather-table"><thead><tr><th scope="col">年</th><th scope="col">天気</th><th scope="col">日照率</th><th scope="col">降水量</th><th scope="col">最高／最低（℃）</th></tr></thead><tbody>${weatherRows.map(({ key, weather, ratio, sample }) => `<tr><th scope="row">${key.slice(0, 4)}</th><td>${weather ?? '—'}</td><td>${rate(ratio)}</td><td>${measurement(sample?.precipitation, 'mm')}</td><td>${temperature(sample?.high)}／${temperature(sample?.low)}</td></tr>`).join('')}</tbody></table></section>
     <section><h3>時間帯別晴天率</h3><p id="hourly-status" role="status">時間別のデータを取得しています。</p><div id="dayparts" class="dayparts" aria-busy="true"><span>朝 <i class="detail-skeleton"></i></span><span>昼 <i class="detail-skeleton"></i></span><span>夕方 <i class="detail-skeleton"></i></span></div></section>
     <section><h3>太陽と月</h3><dl class="detail-astro">
       ${['日の出', '日の入り', '月の出', '月の入り'].map((label) => { const event = astronomy.directions.find((entry) => entry.label === label); return `<div><dt>${label}</dt><dd>${event ? `${tokyoTime(event.time)}・${Math.round(event.bearing) % 360}°` : '—'}</dd></div>`; }).join('')}
@@ -61,9 +63,20 @@ export function openDayDetail(detail: Detail) {
       ${astronomy.fullMoon ? `<div><dt>満月</dt><dd>${tokyoTime(astronomy.fullMoon)}</dd></div>` : ''}
     </dl><button type="button" id="view-directions">方角を地図で見る</button></section>
     <section><h3>星空に向く夜</h3><p>月の沈み〜薄明の始まり（日没後、月が地平線下の時間帯）</p><p>${atNight.length ? atNight.map((window) => windowText(window, date)).join('／') : '該当する時間帯なし'}</p><p id="night-cloud" class="muted">${atNight.length ? '過去の雲量を確認しています。' : ''}</p></section>
-    <section><h3>10年と30年の晴天率</h3><p>過去10年 <strong>${rate(comparison.tenYearRate)}</strong>　過去30年 <strong>${rate(comparison.thirtyYearRate)}</strong>${comparison.trend ? `　${comparison.trend}` : ''}</p></section>`;
+    <section><h3>10年と30年の晴天率</h3><p>過去10年 <strong>${rate(comparison.tenYearRate)}</strong>　過去30年 <strong>${rate(comparison.thirtyYearRate)}</strong>${comparison.trend ? `　${comparison.trend}` : ''}</p></section>
+    <a id="add-calendar" class="action-link" target="_blank" rel="noopener noreferrer">Googleカレンダーに追加</a>`;
   node.querySelector('.detail-place')!.textContent = place.name;
   node.querySelector('.detail-quote')!.textContent = character.line;
+  const sunTime = (label: string) => {
+    const event = astronomy.directions.find((entry) => entry.label === label);
+    return event ? tokyoTime(event.time, date) : '—';
+  };
+  element<HTMLAnchorElement>('add-calendar').href = googleCalendarLink(date, place.name, [
+    `晴天率${rate(stats.sunnyRate)}・降水率${rate(stats.rainRate)}・3段階評価 ${stats.rating ?? 'データなし'}`,
+    `月齢 ${moon ? `${moon.age.toFixed(1)} ${moon.name}` : '—'}`,
+    `日の出 ${sunTime('日の出')}／日の入り ${sunTime('日の入り')}`,
+    `ゴールデンアワー ${astronomy.golden.map((window) => windowText(window, date)).join('／')}`,
+  ], detail.shareUrl);
   element('detail-alternate')?.addEventListener('click', () => { if (detail.alternate) openDayDetail(detail.alternate()); });
   element('view-directions').addEventListener('click', async () => {
     try {

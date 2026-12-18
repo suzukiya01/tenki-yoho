@@ -129,7 +129,7 @@ try {
   assert.equal(await page.locator('#chart-title').textContent(), '月別の平均最高・最低気温');
   await page.getByRole('button', { name: /^6月 最高/ }).click();
   assert.equal(await page.locator('#month-title').textContent(), '2027年6月');
-  if (archivePath) assert.match(await page.locator('#month-summary').textContent(), /晴天率49%降水率47%/);
+  if (archivePath) assert.match(await page.locator('#month-summary').textContent(), /晴天率49\.3%降水率47\.3%/);
   await page.locator('#period').selectOption('5');
   assert.match(await page.locator('.summary-note').textContent(), /2021〜2025年/);
   await page.getByRole('switch').click();

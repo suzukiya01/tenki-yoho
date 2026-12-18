@@ -27,6 +27,8 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; color: var(--ink); background: var(--page); }
+.offline-status { margin: 0; padding: 8px 16px; background: var(--soft); color: var(--strong); text-align: center; font-size: 12px; font-weight: 700; }
+.print-only { display: none; }
 [hidden] { display: none !important; }
 button, input, select { font: inherit; }
 button, select, input[type="search"], input[type="text"] {
@@ -44,6 +46,9 @@ button:disabled { cursor: default; }
 button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
 button.primary { color: var(--on-action); background-color: var(--action); border-color: var(--action); }
 button.primary:disabled { opacity: .65; }
+.action-link { display: inline-flex; align-items: center; justify-self: start; min-height: 44px; padding: 0 12px; border: 1px solid var(--action); border-radius: 8px; color: var(--on-action); background: var(--action); text-decoration: none; }
+.action-link:hover { background-image: linear-gradient(var(--hover), var(--hover)); }
+#share-url { width: 100%; padding: 8px; margin-top: 8px; }
 svg.lucide { width: 16px; height: 16px; flex: 0 0 auto; stroke-width: 1.8; }
 h1, h2, h3, p, dl, dd, ul, ol { margin: 0; }
 h1, h2, h3, strong { color: var(--strong); }
@@ -221,6 +226,10 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .map-directions { margin-top: 8px; }
 .map-directions ul { display: flex; flex-wrap: wrap; gap: 4px 12px; list-style: none; padding: 4px 0 0; font-size: 12px; }
 .map-directions i { display: inline-block; margin-right: 4px; width: 12px; height: 4px; vertical-align: middle; border-radius: 4px; background: var(--direction-color); }
+#map-canvas .direction-label { color: #232f43; background: #fffefa; border-radius: 4px; border-color: #73819a; padding: 0; font-size: 12px; font-weight: 700; }
+.direction-label span { display: block; padding: 2px 4px; border-inline-start: 3px solid var(--direction-color); }
+#map-canvas .leaflet-control-attribution { color: var(--strong); background: var(--surface); font-size: 12px; }
+#map-canvas .leaflet-control-attribution a { color: var(--action); }
 .main-value { font-size: 20px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; margin-top: 4px; }
 .sub-value { font-size: 12px; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; margin-top: 4px; }
 .rating { font-size: 12px; color: var(--cell-ink, var(--ink)); line-height: 1.2; margin-top: 4px; }
@@ -349,7 +358,6 @@ dialog::backdrop { background: rgb(20 29 46 / 65%); }
   [data-mode="temp"][data-level="4"] { --cell-tone: #523e38; }
   [data-mode="temp"][data-level="5"] { --cell-tone: #644139; }
   [data-mode="temp"][data-level="6"] { --cell-tone: #76483e; }
-  .holiday-name { color: #ffb8b1; }
 }
 
 @media (max-width: 767px) {
@@ -425,4 +433,57 @@ dialog::backdrop { background: rgb(20 29 46 / 65%); }
   *, *::before, *::after { transition-duration: 0ms !important; }
   .tail.wag, .cell.skeleton :is(.main-value, .sub-value) { animation: none; }
   #day-dialog[open] { animation: values-in 200ms var(--curve) both; }
+}
+
+@page { size: A4 landscape; margin: 8mm; }
+@media print {
+  :root { color-scheme: light; --ink: #111; --strong: #111; --muted: #333; --line: #777; --surface: #fff; --soft: #eee; --sat: #111; --sun: #111; --sat-bg: transparent; --sun-bg: transparent; }
+  body { background: #fff; font-size: 12px; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .shell { width: 100%; max-width: none; }
+  .hero { background: #fff; color: #111; border-bottom: 1px solid #777; }
+  .hero-inner, .hero-bottom { display: flex; align-items: center; justify-content: space-between; padding: 0; gap: 8px; }
+  .hero h1 { color: #111; font-size: 20px; }
+  .hero h1 svg { color: #111; }
+  .hero-bottom { justify-content: end; }
+  .character { --dog-height: 44px; flex: 0 0 64px; height: 48px; min-height: 0; filter: grayscale(1); }
+  .stand { left: 16px; }
+  .tail { left: calc(16px + var(--dog-height) * .35); }
+  .moonlight { width: 42px; left: 10px; bottom: 2px; background: #e8e8e8; }
+  .bubble { padding: 4px 8px; font-size: 12px; border: 1px solid #aaa; color: #111; background: #fff; }
+  .bubble::before, .today-weather, .hero-moon, .moon-label, .offline-status, .location, .settings, .chart-panel,
+  .calendar-tools, .month-controls, #data-status, #retry, .toast, dialog, .top-days, .summary-note { display: none !important; }
+  .main-content, #metrics-panel { display: block; padding: 0; }
+  .panel { margin-top: 4px; padding: 4px 0; border: 0; border-radius: 0; }
+  .calendar-heading { margin: 0 0 4px; }
+  .calendar-heading h2, .summary-panel h2 { font-size: 16px; margin: 0 0 4px; }
+  .print-only { display: block; margin-bottom: 4px; color: #111; }
+  .week-head, .calendar-days { gap: 2px; }
+  .cell { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: 14px 18px 15px; align-content: start; min-height: 0; height: 55px; border: 1px solid #888; border-radius: 2px; padding: 2px 4px; gap: 0 2px; color: #111; background: color-mix(in srgb, #777 var(--shade, 0%), #fff); box-shadow: none; break-inside: avoid; }
+  .cell.today { outline: 2px solid #111; }
+  .candidate-day { border: 2px solid #111; }
+  .gap-cell { border: 1px solid #ccc; }
+  .cell-top { min-height: 14px; height: 14px; grid-column: 1/-1; padding-right: 16px; }
+  .date-part { display: flex; }
+  .date-number { height: 14px; min-width: 18px; color: #111; line-height: 1; align-items: start; }
+  .holiday-name { position: static; padding: 0; color: #111; background: transparent; white-space: normal; letter-spacing: normal; }
+  .holiday-short, .rating-label, .cell-moon { display: none !important; }
+  .holiday-full, .rating .rating-sign { display: inline; }
+  .main-value, .paired-values { grid-column: 1/-1; }
+  .main-value { font-size: 16px; margin-top: 0 !important; }
+  .sub-value, .rating { color: #111; margin-top: 0; }
+  .rating { position: absolute; right: 4px; top: 2px; }
+  .cell:not(:has(.cell-forecast)) .sub-value { grid-column: 1/-1; }
+  .sub-unit { display: inline; }
+  .cell-forecast { grid-column: 2; grid-row: 3; font-size: 12px; display: flex; padding: 0 2px; margin-top: 0; background: #fff; color: #111; border: 1px dotted #666; max-width: 100%; flex-wrap: nowrap; }
+  .cell:not(:has(.sub-value)) .cell-forecast { grid-column: 1/-1; }
+  .paired-values { margin-top: 0 !important; }
+  .paired-values span { background: color-mix(in srgb, #777 var(--shade, 0%), #fff); padding: 0; }
+  .calendar-legend { margin: 4px 0 0; gap: 2px 8px; color: #111; }
+  .scale-bar i { background: color-mix(in srgb, #777 var(--shade, 0%), #fff); }
+  .summary-metrics, .paired-summary .summary-metrics { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-bottom: 0; }
+  .summary-metrics dd { font-size: 14px; }
+  .summary-note { margin-top: 0; }
+  .footer { padding: 4px 0 0; color: #111; border-top: 1px solid #aaa; }
+  .footer p + p { margin-top: 0; }
+  .data-values { animation: none; }
 }

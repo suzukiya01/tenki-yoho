@@ -1,6 +1,25 @@
 import { defineConfig } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
+  plugins: [VitePWA({
+    registerType: 'autoUpdate',
+    includeAssets: ['apple-touch-icon.png'],
+    manifest: {
+      name: '天気図を見ない天気予報', short_name: '天気図なし予報', lang: 'ja',
+      id: './', start_url: './', scope: './', display: 'standalone',
+      theme_color: '#1E2A44', background_color: '#1E2A44',
+      icons: [
+        { src: 'pwa-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: 'pwa-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+        { src: 'pwa-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      ],
+    },
+    workbox: {
+      globPatterns: ['**/*.{js,css,html,png,svg,json,webmanifest}'],
+      navigateFallback: 'index.html',
+    },
+  })],
   server: {
     watch: { ignored: ['**/.browser-tmp/**'] },
   },

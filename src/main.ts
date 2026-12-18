@@ -1,9 +1,10 @@
 import './style.css';
+import { registerSW } from 'virtual:pwa-register';
 import { moonlessNight, moonSvg } from './astronomy.ts';
 import { openDayDetail } from './day-detail.ts';
 import { historicalNightCloud } from './hourly.ts';
 import { japaneseHolidays } from './holidays.ts';
-import { renderCalendar } from './calendar-view.ts';
+import { metricNames, renderCalendar } from './calendar-view.ts';
 import type { Metric } from './calendar-view.ts';
 import { characterState, noonMoon } from './character/character.ts';
 import { dateKey, daysInMonth, historyRange, todayInTokyo, weekday } from './dates.ts';
@@ -12,20 +13,23 @@ import { coordinateText, currentCoordinates, reverseAddress, searchPlaces, TOKYO
 import type { Place, SavedPlace } from './places.ts';
 import { calendarMonth, indexDailyWeather, sampleDateKeys } from './statistics.ts';
 import { readLocal, writeLocal } from './storage.ts';
+import { readSharedView, sharedLink } from './share.ts';
 import { element, renderIcons, textStatus, toast } from './ui.ts';
 import { fetchWithLimit, forecastWeather, gridKey, loadArchive, loadForecast, loadHourlyMonth } from './weather-data.ts';
 import type { Archive, CalendarForecast } from './weather-data.ts';
 
 const assets = import.meta.glob('../assets/character/parts/*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const savedKey = 'saved-places';
+const activeKey = 'active-place';
 const noRecords = indexDailyWeather([]);
-let place = TOKYO_STATION;
+const shared = readSharedView(location.search);
+let place = shared?.place ?? TOKYO_STATION;
 let saveDefault = place.name;
 let savedPlaces: SavedPlace[] = [];
 let today = todayInTokyo();
 let now = new Date();
-let year = Number(today.slice(0, 4));
-let month = Number(today.slice(5, 7));
+let year = shared?.year ?? Number(today.slice(0, 4));
+let month = shared?.month ?? Number(today.slice(5, 7));
 let archive: Archive | null = null;
 let index = noRecords;
 let archiveState: 'loading' | 'ready' | 'error' = 'loading';
@@ -34,12 +38,12 @@ let forecastPending = true;
 let moon = noonMoon(today);
 let taps = 0;
 let condition = '';
-let period: HistoryPeriod = 10;
-let metric: Metric = 'sunny';
+let period: HistoryPeriod = shared?.period ?? 10;
+let metric: Metric = shared?.metric ?? 'sunny';
 let weatherRequest = 0;
 let placeRequest = 0;
 const waits = { archive: new Set<string>(), forecast: new Set<string>() };
-type Compared = { place: SavedPlace; archive: Archive; index: typeof noRecords; forecasts: Record<string, CalendarForecast> };
+type Compared = { place: Place; archive: Archive; index: typeof noRecords; forecasts: Record<string, CalendarForecast> };
 let compared: [Compared, Compared] | undefined;
 let compareRequest = 0;
 let filter: { month: number; kinds: Set<string>; min: number } | undefined;
@@ -57,6 +61,11 @@ const locate = element<HTMLButtonElement>('locate');
 const searchButton = element<HTMLButtonElement>('search-submit');
 const searchResults = element<HTMLUListElement>('search-results');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
+if (shared) {
+  thresholdInput.value = String(shared.threshold);
+  smoothInput.checked = shared.smoothing;
+  element<HTMLSelectElement>('period').value = String(shared.period);
+}
 const savedReady = readLocal<SavedPlace[]>(savedKey).then((values) => { savedPlaces = values ?? []; renderSaved(); });
 
 function weatherKey(selected: Place, date: string) {
@@ -103,7 +112,7 @@ function renderWeatherStatus() {
   node.dataset.error = String(!waiting && archiveState === 'error');
   textStatus(node, waiting ? 'データ取得の上限に達したため少し待っています'
     : archiveState === 'loading' ? '過去の気象データを取得しています。'
-      : archiveState === 'error' ? '過去の気象データを取得できませんでした。しばらくしてもう一度お試しください。' : '');
+      : archiveState === 'error' ? (navigator.onLine ? '過去の気象データを取得できませんでした。しばらくしてもう一度お試しください。' : 'この地点の保存済みの気象データはありません。') : '');
   element('retry').hidden = waiting || archiveState !== 'error';
 }
 
@@ -114,7 +123,7 @@ function renderLocation() {
 }
 
 function renderMetrics() {
-  const { firstYear, lastYear } = historyRange(period, now);
+  const { firstYear, lastYear } = displayedYears();
   const primary = compared?.[0].index ?? index;
   const selection = updateFilter(primary, { firstYear, lastYear });
   updateNights({ firstYear, lastYear }, primary.size > 0);
@@ -123,7 +132,37 @@ function renderMetrics() {
     comparison: compared?.[1].index, forecast: compared?.[0].forecasts ?? forecasts, secondForecast: compared?.[1].forecasts,
     filtered: selection, stars: nightDates,
   }, compared && [compared[0].place.name, compared[1].place.name]);
+  const names = compared ? `${compared[0].place.name}／${compared[1].place.name}` : place.name;
+  element('print-context').textContent = `${names}　${metricNames[metric]}　${firstYear}〜${lastYear}年（${period}年）　日照率${thresholdInput.value}%以上で晴れ・日降水量1mm以上で雨　平滑化${smoothInput.checked ? 'あり（前後3日）' : 'なし'}`;
 }
+
+function displayedYears() {
+  const defaultEnd = historyRange(period, now).lastYear;
+  const lastYear = compared ? Math.min(compared[0].archive.lastYear, compared[1].archive.lastYear) : archive?.lastYear ?? defaultEnd;
+  return { lastYear, firstYear: lastYear - period + 1 };
+}
+
+function linkForCurrentView() {
+  return sharedLink(new URL(`${import.meta.env.BASE_URL}view`, location.origin).href, {
+    place: compared?.[0].place ?? place, comparison: compared?.[1].place, year, month, metric, period,
+    smoothing: smoothInput.checked, threshold: Number(thresholdInput.value),
+  });
+}
+
+element('copy-link').addEventListener('click', async () => {
+  const url = linkForCurrentView();
+  try {
+    await navigator.clipboard.writeText(url);
+    toast('リンクをコピーしました');
+  } catch {
+    const field = element<HTMLInputElement>('share-url');
+    field.value = url;
+    element<HTMLDialogElement>('copy-dialog').showModal();
+    field.focus();
+    field.select();
+  }
+});
+element('print-month').addEventListener('click', () => window.print());
 
 function weatherOptions() { return { smoothing: smoothInput.checked, sunshineThreshold: Number(thresholdInput.value) / 100 }; }
 
@@ -236,6 +275,7 @@ function setPlace(value: Place, suggestedName = value.name) {
   const changed = place.latitude !== value.latitude || place.longitude !== value.longitude;
   placeRequest += 1;
   place = value;
+  void writeLocal(activeKey, value);
   if (compared) { compared = undefined; renderCompare(); renderMetrics(); }
   compareRequest += 1;
   saveDefault = suggestedName;
@@ -321,6 +361,14 @@ element('pick-map').addEventListener('click', async () => {
   }
 });
 
+function comparisonOptions(): SavedPlace[] {
+  const choices = [...savedPlaces];
+  if (shared?.comparison) [shared.place, shared.comparison].forEach((point, i) => {
+    if (!choices.some((saved) => saved.latitude === point.latitude && saved.longitude === point.longitude)) choices.push({ ...point, id: `shared-${i + 1}` });
+  });
+  return choices;
+}
+
 function renderSaved() {
   const node = element('saved-places');
   node.hidden = !savedPlaces.length;
@@ -344,19 +392,17 @@ function renderSaved() {
     return chip;
   }));
   renderIcons(node);
+  const choices = comparisonOptions();
   for (const [position, id] of ['compare-first', 'compare-second'].entries()) {
     const input = element<HTMLSelectElement>(id);
     const previous = input.value;
-    input.replaceChildren(...savedPlaces.map((item) => new Option(item.name, item.id)));
-    input.value = savedPlaces.some((item) => item.id === previous) ? previous : savedPlaces[position]?.id ?? '';
+    const fromLink = position === 0 ? shared?.place : shared?.comparison;
+    const preferred = fromLink && choices.find((point) => point.latitude === fromLink.latitude && point.longitude === fromLink.longitude);
+    input.replaceChildren(...choices.map((item) => new Option(item.name, item.id)));
+    input.value = choices.some((item) => item.id === previous) ? previous : (preferred || choices[position])?.id ?? '';
   }
-  element<HTMLButtonElement>('compare-start').disabled = savedPlaces.length < 2;
-  if (compared?.some((member) => !savedPlaces.some((saved) => saved.id === member.place.id))) {
-    compared = undefined;
-    renderCompare();
-    renderMetrics();
-  }
-  if (savedPlaces.length < 2) textStatus(element('compare-message'), '比較するには地点を2つ保存してください。');
+  element<HTMLButtonElement>('compare-start').disabled = choices.length < 2;
+  if (choices.length < 2 && !compared) textStatus(element('compare-message'), '比較するには地点を2つ保存してください。');
   else if (!compared) textStatus(element('compare-message'), '');
 }
 
@@ -368,17 +414,22 @@ function renderCompare() {
   element('compare-stop').hidden = !compared;
 }
 
-element('compare-start').addEventListener('click', async () => {
+element('compare-start').addEventListener('click', () => {
+  const choices = comparisonOptions();
+  const first = choices.find(({ id }) => id === element<HTMLSelectElement>('compare-first').value);
+  const second = choices.find(({ id }) => id === element<HTMLSelectElement>('compare-second').value);
+  void comparePlaces(first, second);
+});
+
+async function comparePlaces(first?: Place, second?: Place) {
   const request = ++compareRequest;
-  const first = savedPlaces.find(({ id }) => id === element<HTMLSelectElement>('compare-first').value);
-  const second = savedPlaces.find(({ id }) => id === element<HTMLSelectElement>('compare-second').value);
   const status = element('compare-message');
   if (!first || !second || (first.latitude === second.latitude && first.longitude === second.longitude)) {
     textStatus(status, '異なる保存地点を2つ選んでください。');
     return;
   }
   textStatus(status, '比較地点のデータを取得しています。');
-  const load = async (point: SavedPlace): Promise<Compared> => {
+  const load = async (point: Place): Promise<Compared> => {
     const fetcher = fetchWithLimit((waiting) => {
       if (request === compareRequest) textStatus(status, waiting ? 'データ取得の上限に達したため少し待っています' : '比較地点のデータを取得しています。');
     });
@@ -389,16 +440,27 @@ element('compare-start').addEventListener('click', async () => {
   try {
     const result = await Promise.all([load(first), load(second)]);
     if (request !== compareRequest) return;
-    if (!result.every(({ place: member }) => savedPlaces.some(({ id }) => id === member.id))) {
-      textStatus(status, '保存地点が変わりました。比較する地点を選び直してください。');
-      return;
-    }
+    weatherRequest += 1;
+    placeRequest += 1;
     compared = result;
+    const primary = result[0];
+    place = primary.place;
+    saveDefault = place.name;
+    archive = primary.archive;
+    index = primary.index;
+    forecasts = primary.forecasts;
+    archiveState = 'ready';
+    forecastPending = false;
+    void writeLocal(activeKey, place);
+    textStatus(element('location-error'), '');
+    renderLocation();
+    renderCharacter();
+    renderWeatherStatus();
     textStatus(status, '');
     renderCompare();
     renderMetrics();
   } catch { if (request === compareRequest) textStatus(status, '比較地点のデータを取得できませんでした。'); }
-});
+}
 
 element('compare-stop').addEventListener('click', () => {
   compareRequest += 1;
@@ -410,15 +472,16 @@ element('compare-stop').addEventListener('click', () => {
 });
 
 function openDate(date: string) {
-  const years = historyRange(period, now);
+  const years = displayedYears();
+  const shareUrl = linkForCurrentView();
   const pair = compared;
   if (pair) {
     function member(side: 0 | 1): Parameters<typeof openDayDetail>[0] {
       const entry = pair![side];
-      return { date, place: entry.place, index: entry.index, elevation: entry.archive.elevation ?? 0, years, ...weatherOptions(), alternate: () => member(side === 0 ? 1 : 0) };
+      return { date, place: entry.place, index: entry.index, elevation: entry.archive.elevation ?? 0, years, shareUrl, ...weatherOptions(), alternate: () => member(side === 0 ? 1 : 0) };
     }
     openDayDetail(member(0));
-  } else openDayDetail({ date, place, index, years, elevation: archive?.elevation ?? 0, ...weatherOptions() });
+  } else openDayDetail({ date, place, index, years, shareUrl, elevation: archive?.elevation ?? 0, ...weatherOptions() });
 }
 
 element('calendar-days').addEventListener('click', (event) => {
@@ -558,4 +621,25 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) upda
 setInterval(updateToday, 60_000);
 renderIcons();
 renderRule();
-void refreshWeather();
+if (shared) setMetric(shared.metric);
+registerSW();
+
+function renderConnectivity() { element('offline-status').hidden = navigator.onLine; }
+window.addEventListener('offline', renderConnectivity);
+window.addEventListener('online', () => {
+  renderConnectivity();
+  if (!compared && (archiveState === 'error' || !forecasts[today])) void refreshWeather();
+});
+renderConnectivity();
+async function startWeather() {
+  if (!shared && !navigator.onLine) {
+    place = await readLocal<Place>(activeKey) ?? place;
+    saveDefault = place.name;
+  }
+  if (shared?.comparison) {
+    await refreshWeather();
+    element<HTMLDetailsElement>('compare-settings').open = true;
+    await comparePlaces(shared.place, shared.comparison);
+  } else await refreshWeather();
+}
+void startWeather();

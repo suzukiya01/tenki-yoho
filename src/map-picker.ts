@@ -34,11 +34,36 @@ function drawDirections(point: Coordinates) {
     return `<li>${event ? `<i style="--direction-color:${event.color}"></i>` : ''}${label} ${event ? `${Math.round(event.bearing) % 360}°・${tokyoTime(event.time)}` : '—'}</li>`;
   }).join('')}</ul>`;
   const origin: [number, number] = [point.latitude, point.longitude];
+  const size = map.getSize();
+  const center = map.latLngToContainerPoint(origin);
+  const radius = Math.min(size.x, size.y) * .45;
+  const length = map.distance(origin, map.containerPointToLatLng([center.x + radius, center.y])) / 1000;
+  const labels: { endpoint: [number, number]; x: number; y: number; text: string; color: string }[] = [];
   for (const event of events) {
-    const length = Math.max(0.2, Math.min(32, 1.8 * 2 ** (13 - map.getZoom())));
     const endpoint = bearingEndpoint(point, event.bearing, length);
-    leaflet.polyline([origin, endpoint], { color: event.color, weight: 4, interactive: false, dashArray: event.label.includes('月') ? '7 6' : undefined }).addTo(directionLayer);
+    leaflet.polyline([origin, endpoint], { color: '#ffffff', weight: 8, opacity: .92, interactive: false }).addTo(directionLayer);
+    leaflet.polyline([origin, endpoint], { color: event.color, weight: 5, opacity: 1, interactive: false, dashArray: event.label.includes('月') ? '7 6' : undefined }).addTo(directionLayer);
     leaflet.circleMarker(endpoint, { radius: 4, color: event.color, fillOpacity: 1, interactive: false }).addTo(directionLayer);
+    const { x, y } = map.latLngToContainerPoint(endpoint);
+    labels.push({ endpoint, x, y, text: `${event.label} ${Math.round(event.bearing) % 360}°`, color: event.color });
+  }
+  labels.sort((a, b) => a.y - b.y);
+  const placed: { x: number; y: number }[] = [];
+  for (const { endpoint, x, y, text, color } of labels) {
+    const labelX = Math.min(size.x - 50, Math.max(50, x));
+    let labelY = Math.min(size.y - 15, Math.max(15, y - 13));
+    while (placed.some((item) => Math.abs(item.x - labelX) < 95 && Math.abs(item.y - labelY) < 23)) labelY += 23;
+    if (labelY > size.y - 15) {
+      labelY = Math.min(size.y - 15, Math.max(15, y - 13)) - 23;
+      while (labelY > 15 && placed.some((item) => Math.abs(item.x - labelX) < 95 && Math.abs(item.y - labelY) < 23)) labelY -= 23;
+    }
+    labelY = Math.max(15, labelY);
+    placed.push({ x: labelX, y: labelY });
+    const caption = document.createElement('span');
+    caption.textContent = text;
+    caption.style.setProperty('--direction-color', color);
+    leaflet.tooltip({ permanent: true, direction: 'center', offset: [labelX - x, labelY - y], className: 'direction-label', opacity: 1 })
+      .setLatLng(endpoint).setContent(caption).addTo(directionLayer);
   }
   leaflet.circleMarker(origin, { radius: 4, color: '#1e2a44', fillOpacity: 1, interactive: false }).addTo(directionLayer);
 }
@@ -46,6 +71,7 @@ function drawDirections(point: Coordinates) {
 async function pin(point: Coordinates) {
   const request = ++selection;
   observerElevation = 0;
+  map?.panTo([point.latitude, point.longitude], { animate: false });
   drawDirections(point);
   const coordinates = coordinateText(point);
   candidate = { ...point, name: coordinates };
@@ -82,7 +108,7 @@ export async function openMapPicker(place: Place, onConfirm?: (place: Place) => 
   observerElevation = elevation;
   element('map-title').textContent = onConfirm ? '地図で地点を選ぶ' : '太陽と月の方角';
   element('map-canvas').setAttribute('aria-label', onConfirm ? '地点選択の地図' : '太陽と月の方角の地図');
-  element('center-pin').parentElement!.parentElement!.hidden = !onConfirm;
+  element('map-selection').hidden = !onConfirm;
   confirm.disabled = true;
   element('pin-coordinates').textContent = '';
   element('pin-address').textContent = '地図をタップしてピンを置いてください。';
@@ -91,12 +117,13 @@ export async function openMapPicker(place: Place, onConfirm?: (place: Place) => 
     map = leaflet.map('map-canvas', { minZoom: 5, maxZoom: 18, attributionControl: false, zoomControl: false, fadeAnimation: false });
     leaflet.control.zoom({ zoomInTitle: '拡大', zoomOutTitle: '縮小' }).addTo(map);
     leaflet.control.attribution({ prefix: false }).addTo(map);
-    leaflet.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', {
+    leaflet.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png', {
       maxZoom: 18,
       attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院</a>',
     }).addTo(map);
     map.on('click', ({ latlng }) => { if (confirmPlace) void pin({ latitude: latlng.lat, longitude: latlng.lng }); });
     map.on('zoomend', () => { if (directionPoint) drawDirections(directionPoint); });
+    map.on('resize', () => { if (directionPoint) drawDirections(directionPoint); });
   }
   marker?.remove();
   marker = undefined;

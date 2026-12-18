@@ -5,9 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex, nofollow" />
     <meta name="theme-color" content="#1E2A44" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>天気図を見ない天気予報</title>
   </head>
   <body>
+    <p id="offline-status" class="offline-status" role="status" hidden>オフラインです。保存済みのデータを表示しています</p>
     <header class="hero">
       <div class="shell hero-inner">
         <div class="hero-top">
@@ -43,6 +45,7 @@
             <button id="locate" type="button"><i data-lucide="locate-fixed"></i>現在地</button>
             <button id="pick-map" type="button"><i data-lucide="map"></i>地図でピン</button>
             <button id="save-place" type="button" aria-expanded="false" aria-controls="save-form"><i data-lucide="bookmark"></i>保存</button>
+            <button id="copy-link" type="button">リンクをコピー</button>
           </div>
         </div>
         <p id="location-error" class="inline-error" role="status" hidden></p>
@@ -104,8 +107,10 @@
               <button id="prev-month" type="button" aria-label="前月"><i data-lucide="chevron-left"></i></button>
               <button id="this-month" type="button">今月</button>
               <button id="next-month" type="button" aria-label="翌月"><i data-lucide="chevron-right"></i></button>
+              <button id="print-month" type="button">印刷</button>
             </div>
           </div>
+          <p id="print-context" class="print-only"></p>
           <p id="data-status" role="status" hidden></p>
           <div class="calendar-tools"><button id="stargazing" type="button" aria-pressed="false">星空に向く夜を調べる</button><p id="stargazing-status" role="status" hidden></p></div>
           <div id="compare-key" class="compare-key" hidden></div>
@@ -136,7 +141,7 @@
       <div class="map-heading"><h2 id="map-title">地図で地点を選ぶ</h2><button id="close-map" type="button" aria-label="地図を閉じる" autofocus><i data-lucide="x"></i></button></div>
       <div id="map-canvas" aria-label="地点選択の地図"></div>
       <div id="map-directions" class="map-directions"></div>
-      <div class="map-selection">
+      <div id="map-selection" class="map-selection">
         <div aria-live="polite"><p id="pin-coordinates"></p><p id="pin-address"></p></div>
         <div class="map-buttons"><button id="center-pin" type="button">地図の中央にピン</button><button id="confirm-pin" type="button" class="primary" disabled>この地点で表示</button></div>
       </div>
@@ -147,6 +152,10 @@
       <div id="day-content"></div>
     </dialog>
     <div id="toast" class="toast" role="status" hidden></div>
+    <dialog id="copy-dialog" aria-labelledby="copy-title">
+      <div class="map-heading"><h2 id="copy-title">共有リンク</h2><form method="dialog"><button type="submit" aria-label="共有リンクを閉じる"><i data-lucide="x"></i></button></form></div>
+      <p>下のリンクを選択してコピーできます。</p><label class="sr-only" for="share-url">共有リンクのURL</label><input id="share-url" type="text" readonly />
+    </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

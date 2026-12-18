@@ -111,8 +111,9 @@ function daysList(days: Month['days'], key: 'sunnyRate' | 'rainRate', empty: str
 function summaryContents(data: Month, settings: Settings) {
   const { summary } = data;
   const { month, metric, firstYear, lastYear, smoothing, sunshineThreshold } = settings;
+  const detailedRate = (value: number | null) => value === null ? '—' : `${(value * 100).toFixed(1)}%`;
   const stats = [
-    ['晴天率', format(summary.sunnyRate, '%'), 'sunny'], ['降水率', format(summary.rainRate, '%'), 'rain'],
+    ['晴天率', detailedRate(summary.sunnyRate), 'sunny'], ['降水率', detailedRate(summary.rainRate), 'rain'],
     ['平均最高', format(summary.high, '℃'), 'temp'], ['平均最低', format(summary.low, '℃'), 'temp'],
   ];
   if (['cloud', 'wind', 'humidity', 'snow'].includes(metric)) stats.unshift([metricNames[metric], `${metricValue(metric, summary[metrics[metric]])}${metric === 'wind' && summary.windSpeed !== null ? ' km/h' : ''}`, metric]);

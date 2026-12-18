@@ -59,7 +59,7 @@ export function cached<T>(key: string, load: () => Promise<T>, ttl = Infinity): 
   if (running) return running as Promise<T>;
   const request = (async () => {
     const entry = await readLocal<{ value: T; savedAt: number }>(key);
-    if (entry && Date.now() - entry.savedAt < ttl) return entry.value;
+    if (entry && (Date.now() - entry.savedAt < ttl || globalThis.navigator?.onLine === false)) return entry.value;
     const value = await load();
     await writeLocal(key, { value, savedAt: Date.now() });
     return value;

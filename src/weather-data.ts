@@ -3,7 +3,7 @@ import { fetchHistoricalWeather, fetchHourlyWeather } from './open-meteo.ts';
 import type { Coordinates, HourlyWeather } from './open-meteo.ts';
 import { classifyWeather, sunshineRatio } from './statistics.ts';
 import type { Weather } from './statistics.ts';
-import { cached } from './storage.ts';
+import { cached, readLocal, writeLocal } from './storage.ts';
 
 export type Forecast = {
   precipitation: number;
@@ -31,6 +31,7 @@ export function fetchWithLimit(onWait: (waiting: boolean) => void): typeof fetch
     let waiting = false;
     try {
       for (let attempt = 0; ; attempt += 1) {
+        if (navigator.onLine === false) throw new Error('オフラインのため取得できません。');
         const response = await fetch(resource, { ...init, signal: AbortSignal.timeout(45_000) });
         if (response.status !== 429 || attempt === 2) return response;
         const delay = retryDelay(response.headers.get('Retry-After'));
@@ -47,14 +48,28 @@ export function fetchWithLimit(onWait: (waiting: boolean) => void): typeof fetch
   };
 }
 
-export function loadArchive(point: Coordinates, now: Date, fetcher: typeof fetch) {
+export async function loadArchive(point: Coordinates, now: Date, fetcher: typeof fetch) {
   // A single 30-year response serves every supported period and the two trend samples.
   const { firstYear, lastYear } = historyRange(30, now);
   const today = todayInTokyo(now);
   // Give the previous December and adjacent January dates time to appear in the archive.
   const version = today < dateKey(lastYear + 1, 1, 10) ? today : 'complete';
-  return cached(`archive:${gridKey(point)}:${firstYear}-${lastYear}:${version}`,
-    () => fetchHistoricalWeather(point, 30, { now, fetcher }));
+  const key = `archive:${gridKey(point)}:${firstYear}-${lastYear}:${version}`;
+  const latest = `archive-latest:${gridKey(point)}`;
+  try {
+    const archive = await cached(key, () => fetchHistoricalWeather(point, 30, { now, fetcher }));
+    await writeLocal(latest, key);
+    return archive;
+  } catch (error) {
+    if (globalThis.navigator?.onLine === false) {
+      const previousKey = await readLocal<string>(latest);
+      if (previousKey) {
+        const previous = await readLocal<{ value: Archive }>(previousKey);
+        if (previous) return previous.value;
+      }
+    }
+    throw error;
+  }
 }
 
 async function fetchForecastDays(point: Coordinates, today: string, fetcher: typeof fetch, days: number) {
@@ -104,8 +119,10 @@ export async function loadHourlyMonth(point: Coordinates, years: readonly number
     const lastDay = addDays(dateKey(year, month, daysInMonth(year, month)), 4);
     const endDate = lastDay > lastAvailable ? lastAvailable : lastDay;
     if (endDate < startDate) continue;
-    const records = await cached(`hourly-month:${gridKey(point)}:${startDate}:${endDate}`,
-      () => fetchHourlyWeather(point, { startDate, endDate }, { fetcher }));
+    const key = `hourly-month:${gridKey(point)}:${startDate}:${endDate}`;
+    const records = globalThis.navigator?.onLine === false
+      ? (await readLocal<{ value: HourlyWeather[] }>(key))?.value ?? []
+      : await cached(key, () => fetchHourlyWeather(point, { startDate, endDate }, { fetcher }));
     for (const record of records) hours.set(record.time, record);
   }
   return hours;
