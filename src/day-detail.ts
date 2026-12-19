@@ -12,6 +12,7 @@ import { calendarMonth, classifyWeather, compareSunshinePeriods, sampleDateKeys,
 import type { YearRange } from './statistics.ts';
 import { element, textStatus } from './ui.ts';
 import { fetchWithLimit, loadHourlyMonth } from './weather-data.ts';
+import type { Forecast } from './weather-data.ts';
 import { googleCalendarLink } from './share.ts';
 
 const dialog = element<HTMLDialogElement>('day-dialog');
@@ -26,6 +27,7 @@ function windowText(window: TimeWindow | null, date: string) { return window ? `
 type Detail = {
   date: string; place: Place; elevation: number; years: YearRange; index: ReadonlyMap<string, DailyWeather>;
   smoothing: boolean; sunshineThreshold: number; shareUrl: string; useRainRating: boolean;
+  forecast?: Forecast;
   alternate?: () => Detail;
 };
 
@@ -85,7 +87,7 @@ export function openDayDetail(detail: Detail) {
   node.querySelector('.detail-quote')!.textContent = character.line;
   const today = todayInTokyo();
   showAir(node.querySelector('.distant-view')!, date, today, place);
-  showConfidence(node.querySelector('.forecast-confidence')!, [{ date }], today, place, elevation, sunshineThreshold);
+  showConfidence(node.querySelector('.forecast-confidence')!, [{ date, forecast: detail.forecast }], today, place, sunshineThreshold);
   mountPhotoRecord(node.querySelector('.photo-record')!, place, date, today);
   const sunTime = (label: string) => {
     const event = astronomy.directions.find((entry) => entry.label === label);

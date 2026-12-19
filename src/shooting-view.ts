@@ -3,7 +3,9 @@ import { noonMoon } from './character/character.ts';
 import { activeShowers } from './data/meteor-showers.ts';
 import { addDays } from './dates.ts';
 import type { Place } from './places.ts';
-import { AIR_FORECAST_DAYS, loadAir, loadEnsemble, sunnyConfidence } from './shooting-weather.ts';
+import { AIR_FORECAST_DAYS, forecastConfidence, loadAir, loadEnsemble } from './shooting-weather.ts';
+import { forecastWeather } from './weather-data.ts';
+import type { Forecast } from './weather-data.ts';
 
 type Night = ReturnType<typeof nightAstronomy>;
 type Astro = ReturnType<typeof dailyAstronomy>;
@@ -50,22 +52,20 @@ export function showAir(target: HTMLElement, date: string, today: string, place:
   }).catch(() => undefined);
 }
 
-export function showConfidence(target: HTMLElement, dates: { date: string; label?: string; daylight?: number }[],
-  today: string, place: Place, elevation: number, threshold: number) {
-  const available = dates.filter(({ date }) => date >= today && date <= addDays(today, 7));
+export function showConfidence(target: HTMLElement, dates: { date: string; label?: string; forecast?: Forecast }[],
+  today: string, place: Place, threshold: number) {
+  const end = addDays(today, 7);
+  const available = dates.flatMap(({ date, label, forecast }) => {
+    if (!forecast || date < today || date > end) return [];
+    const weather = forecastWeather(forecast, threshold);
+    return weather && weather !== '雪' ? [{ date, label, weather, daylight: forecast.daylight }] : [];
+  });
   if (!available.length) return;
   void loadEnsemble(place, today).then((summaries) => {
     if (!target.isConnected) return;
-    const results = available.flatMap(({ date, label, daylight }) => {
-      if (!summaries[date]?.length) return [];
-      if (!daylight) {
-        const events = dailyAstronomy(date, place, elevation).directions;
-        const rise = events.find((item) => item.label === '日の出');
-        const set = events.find((item) => item.label === '日の入り');
-        daylight = rise && set ? (set.time - rise.time) / 1000 : 0;
-      }
-      const result = sunnyConfidence(summaries[date], daylight, threshold);
-      return result ? [`${label ? label + '　' : ''}晴れの確からしさ：${result.label}（メンバーの${result.percent}%が晴れ）`] : [];
+    const results = available.flatMap(({ date, label, weather, daylight }) => {
+      const result = forecastConfidence(summaries[date] ?? [], weather, daylight, threshold);
+      return result ? [`${label ? label + '　' : ''}${weather}の確からしさ：${result.label}（メンバーの${result.percent}%が${weather}）`] : [];
     });
     target.replaceChildren(...results.map((text) => Object.assign(document.createElement('span'), { textContent: text })));
     target.hidden = !results.length;

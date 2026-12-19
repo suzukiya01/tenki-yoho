@@ -540,10 +540,12 @@ function openDate(date: string) {
   if (pair) {
     function member(side: 0 | 1): Parameters<typeof openDayDetail>[0] {
       const entry = pair![side];
-      return { date, place: entry.place, index: entry.index, elevation: entry.archive.elevation ?? 0, years, shareUrl, useRainRating: metric === 'rain', ...weatherOptions(), alternate: () => member(side === 0 ? 1 : 0) };
+      return { date, place: entry.place, index: entry.index, elevation: entry.archive.elevation ?? 0, years, shareUrl,
+        useRainRating: metric === 'rain', forecast: entry.forecasts[date], ...weatherOptions(), alternate: () => member(side === 0 ? 1 : 0) };
     }
     openDayDetail(member(0));
-  } else openDayDetail({ date, place, index, years, shareUrl, useRainRating: metric === 'rain', elevation: archive?.elevation ?? 0, ...weatherOptions() });
+  } else openDayDetail({ date, place, index, years, shareUrl, useRainRating: metric === 'rain',
+    forecast: forecasts[date], elevation: archive?.elevation ?? 0, ...weatherOptions() });
 }
 
 element('calendar-days').addEventListener('click', (event) => {

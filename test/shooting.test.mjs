@@ -5,7 +5,7 @@ import { characterEvent } from '../src/character/events.ts';
 import { characterState } from '../src/character/character.ts';
 import { eventLines } from '../src/character/lines.ts';
 import { activeShowers, meteorShowers, peakShowers } from '../src/data/meteor-showers.ts';
-import { summarizeAir, summarizeEnsemble, sunnyConfidence } from '../src/shooting-weather.ts';
+import { forecastConfidence, summarizeAir, summarizeEnsemble } from '../src/shooting-weather.ts';
 import { parsePhotoBackup } from '../src/photo-records.ts';
 
 const tokyo = { latitude: 35.6812, longitude: 139.7671, name: '東京駅' };
@@ -41,16 +41,28 @@ test('遠景は昼間のAODを優先し、黄砂の目安と欠測を扱う', ()
   assert.deepEqual(summarizeAir({ time: times }), {});
 });
 
-test('降水1mm以上のメンバーを除き、完全な24時間から晴れの確からしさを出す', () => {
+test('完全な24時間のメンバーで決定論予報と同じ天気の割合を計算する', () => {
   const hourly = { time: times,
     sunshine_duration: times.map(() => 1500), precipitation: times.map(() => 0),
     sunshine_duration_member01: times.map(() => 2000), precipitation_member01: times.map((_, i) => i === 0 ? 1 : 0),
     sunshine_duration_member02: times.map(() => null), precipitation_member02: times.map(() => 0) };
   const members = summarizeEnsemble(hourly)['2026-12-19'];
   assert.equal(members.length, 2);
-  assert.deepEqual(sunnyConfidence(members, 50_000, .4), { label: '揺れている', percent: 50 });
-  assert.equal(sunnyConfidence([members[0]], 50_000, .4), null);
-  assert.deepEqual(sunnyConfidence([members[0], ...members.slice(0, 1)], 50_000, .4), { label: '高い', percent: 100 });
+  assert.deepEqual(forecastConfidence(members, '晴れ', 50_000, .4), { label: '揺れている', percent: 50 });
+  assert.deepEqual(forecastConfidence(members, 'くもり', 50_000, .4), { label: '揺れている', percent: 0 });
+  assert.equal(forecastConfidence([members[0]], '晴れ', 50_000, .4), null);
+  assert.deepEqual(forecastConfidence([members[0], members[0]], '晴れ', 50_000, .4), { label: '高い', percent: 100 });
+});
+
+test('雨予報で晴れメンバーが0%なら、雨の割合を使い60%と80%を境界にする', () => {
+  const rain = { sunshine: 36_000, precipitation: 1 };
+  const cloud = { sunshine: 10_000, precipitation: 0 };
+  const members = [rain, rain, rain, rain, cloud];
+  assert.equal(forecastConfidence(members, '晴れ', 50_000, .4).percent, 0);
+  assert.deepEqual(forecastConfidence(members, '雨', 50_000, .4), { label: '高い', percent: 80 });
+  assert.deepEqual(forecastConfidence([rain, rain, rain, cloud, cloud], '雨', 50_000, .4), { label: 'ふつう', percent: 60 });
+  assert.deepEqual(forecastConfidence([rain, rain, cloud, cloud, cloud], 'くもり', 50_000, .4), { label: 'ふつう', percent: 60 });
+  assert.deepEqual(forecastConfidence([cloud, cloud], '雨', 50_000, .4), { label: '揺れている', percent: 0 });
 });
 
 test('特別日の優先、雨雪向けの台詞、節分と最も近い満月を確認する', () => {

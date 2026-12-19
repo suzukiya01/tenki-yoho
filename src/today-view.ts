@@ -76,8 +76,8 @@ export function renderToday({ date, place, elevation, forecasts, pending, thresh
     showAir(details.querySelector('.distant-view')!, date, date, place);
     showConfidence(details.querySelector('.forecast-confidence')!, [1, 2].map((offset) => {
       const next = addDays(date, offset);
-      return { date: next, label: offset === 1 ? '明日' : 'あさって', daylight: forecasts[next]?.daylight };
-    }), date, place, elevation, threshold);
+      return { date: next, label: offset === 1 ? '明日' : 'あさって', forecast: forecasts[next] };
+    }), date, place, threshold);
   };
   details.addEventListener('toggle', loadShooting);
   loadShooting();

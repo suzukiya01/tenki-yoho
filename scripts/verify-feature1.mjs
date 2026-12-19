@@ -109,13 +109,17 @@ async function checkShooting(page, calls, width) {
   await shooting.locator('.distant-view').waitFor();
   await shooting.locator('.forecast-confidence').waitFor();
   assert.match(await shooting.locator('.distant-view').textContent(), /遠景のすっきり度：/);
-  assert.match(await shooting.locator('.forecast-confidence').textContent(), /あさって.*メンバーの\d+%が晴れ/);
+  assert.deepEqual(await shooting.locator('.forecast-confidence span').allTextContents(), [
+    '明日　雨の確からしさ：高い（メンバーの90%が雨）',
+    'あさって　雨の確からしさ：ふつう（メンバーの68%が雨）',
+  ]);
   assert.equal(calls.air, 1);
   assert.equal(calls.ensemble, 1);
   await screenshot(page, '#today-card', `today-${width}`);
   await page.locator('.cell[data-date="2026-12-20"]').click();
   await page.locator('#day-dialog .distant-view').waitFor();
   await page.locator('#day-dialog .forecast-confidence').waitFor();
+  assert.equal(await page.locator('#day-dialog .forecast-confidence').textContent(), '雨の確からしさ：高い（メンバーの90%が雨）');
   assert.equal(calls.air, 1);
   assert.equal(calls.ensemble, 1);
   await page.locator('#day-close').click();

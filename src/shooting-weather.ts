@@ -1,6 +1,7 @@
 import { fetchWithTimeout } from './network.ts';
 import { cached } from './storage.ts';
 import { classifyWeather, sunshineRatio } from './statistics.ts';
+import type { Weather } from './statistics.ts';
 import { TOKYO_TIME_ZONE } from './dates.ts';
 import type { Coordinates } from './open-meteo.ts';
 import { gridKey } from './weather-data.ts';
@@ -56,9 +57,9 @@ export function summarizeEnsemble(hourly: Series) {
   ]));
 }
 
-export function sunnyConfidence(members: Member[], daylight: number, threshold: number) {
-  if (members.length < 2 || daylight <= 0) return null;
-  const fraction = members.filter(({ sunshine, precipitation }) => classifyWeather(precipitation, sunshineRatio(sunshine, daylight), threshold) === '晴れ').length / members.length;
+export function forecastConfidence(members: Member[], weather: Weather, daylight: number, threshold: number) {
+  if (members.length < 2 || (weather !== '雨' && daylight <= 0)) return null;
+  const fraction = members.filter(({ sunshine, precipitation }) => classifyWeather(precipitation, sunshineRatio(sunshine, daylight), threshold) === weather).length / members.length;
   return { percent: Math.round(fraction * 100), label: fraction >= .8 ? '高い' : fraction >= .6 ? 'ふつう' : '揺れている' };
 }
 
