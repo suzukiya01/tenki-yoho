@@ -21,7 +21,7 @@ test('日降水量が優先され、しきい値ちょうどは晴れになる',
   assert.equal(classifyWeather(0, sunshineRatio(0, 0)), null);
 });
 
-test('Wilson 90%区間と月平均の上下・同値を判定する', () => {
+test('参考表示に使うWilson 90%区間と月平均との差の境界を確認する', () => {
   const interval = wilsonInterval(5, 10);
   assert.ok(Math.abs(interval.lower - 0.269261) < 0.00001);
   assert.ok(Math.abs(interval.upper - 0.730739) < 0.00001);
@@ -29,10 +29,11 @@ test('Wilson 90%区間と月平均の上下・同値を判定する', () => {
   assert.equal(wilsonInterval(10, 10).upper, 1);
   assert.equal(wilsonInterval(0, 0), null);
   assert.throws(() => wilsonInterval(11, 10), RangeError);
-  assert.equal(rateWeatherDay(interval, 0.2), '晴れやすい');
-  assert.equal(rateWeatherDay(interval, 0.8), '崩れやすい');
-  assert.equal(rateWeatherDay(interval, interval.lower), 'ふつう');
-  assert.equal(rateWeatherDay(interval, interval.upper), 'ふつう');
+  assert.equal(rateWeatherDay(0.64, 0.60), '晴れやすい');
+  assert.equal(rateWeatherDay(0.56, 0.60), '崩れやすい');
+  assert.equal(rateWeatherDay(0.6399, 0.60), 'ふつう');
+  assert.equal(rateWeatherDay(0.5601, 0.60), 'ふつう');
+  assert.equal(rateWeatherDay(null, 0.60), null);
 });
 
 test('東京の日付で完了した年を選び、年またぎ用の3日を取得範囲に含める', () => {
@@ -90,7 +91,7 @@ test('欠測は0にせず、降雪量1cm以上を数え、気温を丸める', (
   );
 });
 
-test('TOP3はWilson区間で評価が付いた日だけから作る', () => {
+test('TOP3は晴天率と降水率それぞれの月平均との差から作る', () => {
   const records = [];
   for (let year = 2016; year <= 2025; year += 1) {
     for (let number = 1; number <= 30; number += 1) {
@@ -103,6 +104,15 @@ test('TOP3はWilson区間で評価が付いた日だけから作る', () => {
   assert.deepEqual(sunnyTop.map(({ day }) => day), [5, 6, 7]);
   assert.deepEqual(rainTop.map(({ day }) => day), [1, 2, 3]);
   assert.equal(days[8].rating, 'ふつう');
+});
+
+test('月平均降水量はうるう年を含む完全な月の合計を年ごとに平均する', () => {
+  const february = (year, days, precipitation) =>
+    Array.from({ length: days }, (_, i) => day(dateKey(year, 2, i + 1), { precipitation }));
+  const records = [...february(2023, 28, 1), ...february(2024, 29, 2), ...february(2025, 27, 100)];
+  const monthly = monthlySummaries(indexDailyWeather(records), { firstYear: 2023, lastYear: 2025 });
+  assert.equal(monthly[1].monthlyPrecipitation, (28 + 58) / 2);
+  assert.equal(monthly[0].monthlyPrecipitation, null);
 });
 
 test('30年に内包される10年の変化を両方向で判定する', () => {

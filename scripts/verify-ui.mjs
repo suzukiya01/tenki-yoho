@@ -164,12 +164,17 @@ try {
   await page.getByText('地点を保存しました。', { exact: true }).waitFor();
   await page.reload();
   await settled(page);
+  assert.equal(await page.locator('#place-title').textContent(), '京都市東山区');
   await page.getByRole('button', { name: '東山区', exact: true }).click();
+  await page.getByRole('heading', { name: '東山区', exact: true }).waitFor();
+  await page.reload();
   await page.getByRole('heading', { name: '東山区', exact: true }).waitFor();
   await page.getByRole('button', { name: '地図でピン' }).click();
   await page.locator('#map-canvas').click({ position: { x: 180, y: 140 } });
   await page.getByText('京都府京都市東山区本町', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'この地点で表示' }).click();
+  await page.getByRole('heading', { name: '京都府京都市東山区本町' }).waitFor();
+  await page.reload();
   await page.getByRole('heading', { name: '京都府京都市東山区本町' }).waitFor();
   await page.getByRole('button', { name: '東山区を削除' }).click();
   await page.getByText('保存地点を削除しました。', { exact: true }).waitFor();

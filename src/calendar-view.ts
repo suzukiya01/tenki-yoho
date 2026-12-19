@@ -1,6 +1,6 @@
 import { dateKey, weekday } from './dates.ts';
 import { japaneseHolidays } from './holidays.ts';
-import { calendarMonth, compareSunshinePeriods, monthlySummaries } from './statistics.ts';
+import { calendarMonth, compareSunshinePeriods, DAY_RATING_POINTS, monthlySummaries } from './statistics.ts';
 import type { DailyWeather } from './open-meteo.ts';
 import { element, renderIcons } from './ui.ts';
 import { moonSvg } from './astronomy.ts';
@@ -20,7 +20,7 @@ type Month = ReturnType<typeof calendarMonth>;
 type Monthly = ReturnType<typeof monthlySummaries>;
 export type DailyIndex = ReadonlyMap<string, DailyWeather>;
 export type Settings = {
-  year: number; month: number; metric: Metric; today: string; firstYear: number; lastYear: number;
+  year: number; month: number; metric: Metric; today: string; chartOffset: number; firstYear: number; lastYear: number;
   smoothing: boolean; sunshineThreshold: number; loading: boolean;
   comparison?: DailyIndex; forecast: Readonly<Record<string, CalendarForecast>>; secondForecast?: Readonly<Record<string, CalendarForecast>>;
   stars: ReadonlySet<string>; filtered: ReadonlySet<string>;
@@ -67,6 +67,7 @@ function renderDays(index: DailyIndex, data: Month, comparison: Month | undefine
     const trend = day.sampleCount ? compareSunshinePeriods(index, lastYear, month, day.day, { smoothing, sunshineThreshold }).trend : null;
     const trendText = trend === '↑' ? '直近10年で晴天率が上昇' : '直近10年で晴天率が低下';
     const starred = stars.has(day.day) && (metric === 'sunny' || metric === 'rain');
+    const rating = metric === 'rain' ? day.rainRating : day.rating;
     const other = comparison?.days[day.day - 1];
     const otherValue = other ? metricValue(metric, other[metrics[metric]]) : '';
     const predictions = [settings.forecast[date], settings.secondForecast?.[date]];
@@ -78,14 +79,14 @@ function renderDays(index: DailyIndex, data: Month, comparison: Month | undefine
     const night = settings.stars.has(date);
     const label = [
       `${month}月${day.day}日`, holiday, date === today ? '今日' : '', `${metricNames[metric]} ${main}`,
-      other ? `地点2 ${otherValue}` : '', temperature && !other ? (metric === 'temp' ? `平均最低 ${sub}` : `平均最高／最低 ${sub}℃`) : '', day.rating, trend ? trendText : '',
+      other ? `地点2 ${otherValue}` : '', temperature && !other ? (metric === 'temp' ? `平均最低 ${sub}` : `平均最高／最低 ${sub}℃`) : '', rating, trend ? trendText : '',
       starred ? '上位3日' : '', night ? '星空に向く夜' : '', ...forecast, `${day.sampleCount}サンプル`,
     ].filter(Boolean).join('、');
     return `<button type="button" aria-label="${label}" class="cell${holiday ? ' has-holiday' : ''}${date === today ? ' today' : ''}${loading ? ' skeleton' : ''}${settings.filtered.has(date) ? ' candidate-day' : ''}${other ? ' paired-cell' : ''}" data-date="${date}" data-mode="${metric}" data-level="${colorLevel(metric, value)}">
       <span class="cell-top"><span class="date-part ${weekend}"><span class="date-number">${day.day}</span>${holiday ? `<span class="holiday-name"><span class="holiday-full">${holiday}</span><span class="holiday-short">${[...holiday].slice(0, 4).join('')}</span></span>` : ''}</span>
       <span class="cell-marks">${trend ? `<span title="${trendText}">${trend}</span>` : ''}${starred ? '<span class="star" title="上位3日"><i data-lucide="star"></i></span>' : ''}${night ? '<span class="night-star" title="星空に向く夜">✧</span>' : ''}</span></span>
       ${other ? `<span class="paired-values"><span data-mode="${metric}" data-level="${colorLevel(metric, value)}">${numericPart(main)}</span><span data-mode="${metric}" data-level="${colorLevel(metric, other[metrics[metric]])}">${numericPart(otherValue)}</span></span>` : `<span class="main-value">${main}</span>${temperature ? `<span class="sub-value">${sub}${metric === 'temp' ? '' : '<span class="sub-unit">℃</span>'}</span>` : ''}`}
-      ${day.rating ? `<span class="rating" title="${day.rating}"><span class="rating-label">${day.rating}</span><span class="rating-sign">${signs[day.rating]}</span></span>` : ''}
+      ${rating ? `<span class="rating" title="${rating}"><span class="rating-label">${rating}</span><span class="rating-sign">${signs[rating]}</span></span>` : ''}
       <span class="cell-moon">${moonSvg(date)}</span>${forecast.length ? `<span class="cell-forecast"><span>予報</span>${forecast.map((line) => `<span>${line}</span>`).join('')}</span>` : ''}
     </button>`;
   }).join('');
@@ -96,10 +97,12 @@ function renderLegend(metric: Metric) {
   const [min, max] = ranges[metric];
   const unit = metric === 'temp' ? '℃' : metric === 'wind' ? 'km/h' : '%';
   const legend = element('calendar-legend');
+  const ratingRate = metric === 'rain' ? '降水率' : '晴天率';
+  const direction = metric === 'rain' ? ['低い', '高い'] : ['高い', '低い'];
   legend.innerHTML = `<span class="legend-scale">${min}${unit}<span class="scale-bar" aria-hidden="true">${allLevels.map((level) => `<i data-mode="${metric}" data-level="${level}"></i>`).join('')}</span>${max}${unit}</span>
     ${metric === 'sunny' || metric === 'rain' ? `<span class="legend-item"><i data-lucide="star"></i>${metric === 'rain' ? '雨になりやすい日' : '晴れやすい日'}</span>` : ''}
     <span class="legend-item"><span class="today-dot"></span>今日</span><span class="legend-item"><span class="weekend-dot saturday">土</span><span class="weekend-dot sunday">日・祝</span></span>
-    <span>◎ 晴れやすい　○ ふつう　▽ 崩れやすい</span><span>↑↓ 直近10年の晴天率の変化</span>
+    <span>◎ 晴れやすい（${ratingRate}が月平均より${DAY_RATING_POINTS}ポイント以上${direction[0]}）<br>○ ふつう　▽ 崩れやすい（${ratingRate}が月平均より${DAY_RATING_POINTS}ポイント以上${direction[1]}）</span><span>↑↓ 直近10年の晴天率の変化</span>
     <span>✧ 星空に向く夜</span><span>予報は最高／最低気温（℃）</span>
     ${metric === 'temp' ? '<span>下段は平均最低気温（℃）</span>' : metric === 'sunny' || metric === 'rain' ? '<span>下段は平均最高／最低気温（℃）</span>' : ''}`;
   renderIcons(legend);
@@ -125,23 +128,41 @@ function summaryContents(data: Month, settings: Settings) {
     <p class="summary-note">${firstYear}〜${lastYear}年の${month}月${summary.sampleCount ? `・${summary.sampleCount}サンプル` : ''}。日照率${Math.round(sunshineThreshold * 100)}%以上で晴れ。日別の平滑化${smoothing ? 'あり（前後3日）' : 'なし'}。</p>`;
 }
 
-function renderChart(data: Monthly, { month, metric }: Settings) {
+export function chartStart(today: string, offset: number) {
+  const [year, month] = today.split('-').map(Number);
+  return Math.min(2099 * 12, Math.max(2016 * 12, (year + offset) * 12 + month - 1));
+}
+
+function renderChart(data: Monthly, { year, month, metric, today, chartOffset }: Settings) {
   element('chart-title').textContent = metric === 'temp' ? '月別の平均最高・最低気温' : `月別の${metricNames[metric]}`;
+  const start = chartStart(today, chartOffset);
+  const dateAt = (index: number) => ({ year: Math.floor(index / 12), month: index % 12 + 1 });
+  const first = dateAt(start);
+  const last = dateAt(start + 11);
+  element('chart-range').textContent = `${first.year}年${first.month}月〜${last.year}年${last.month}月`;
+  element<HTMLButtonElement>('chart-prev').disabled = chartStart(today, chartOffset - 1) === start;
+  element<HTMLButtonElement>('chart-next').disabled = chartStart(today, chartOffset + 1) === start;
+  element<HTMLButtonElement>('chart-reset').disabled = chartOffset === 0;
   const temperatures = data.flatMap(({ high, low }) => [high, low]).filter((value) => value !== null);
   const min = metric === 'temp' ? Math.min(-5, ...temperatures) : 0;
   const max = metric === 'temp' ? Math.max(30, ...temperatures) : metric === 'wind' ? Math.max(40, ...data.map((item) => item.windSpeed ?? 0)) : 100;
   const percent = (value: number) => 100 * value / (max - min);
-  const plotBar = (value: number | null, label: string, cls = '') => value === null ? '' :
-    `<span class="bar ${cls}" style="--bar:${percent(Math.abs(value))}%;--bottom:${percent(Math.min(0, value) - min)}%"><span class="bar-value">${label}</span></span>`;
+  const plotBar = (value: number | null, label: string, cls = '', amount = '') => value === null ? '' :
+    `<span class="bar ${cls}" style="--bar:${percent(Math.abs(value))}%;--bottom:${percent(Math.min(0, value) - min)}%"><span class="bar-value">${label}${amount ? `<small>${amount}</small>` : ''}</span></span>`;
   const node = element('monthly-chart');
-  node.innerHTML = `<div class="graph" data-mode="${metric}"><div class="chart-bars">${data.map((item) => {
+  node.innerHTML = `<div class="graph" data-mode="${metric}"><div class="chart-bars">${Array.from({ length: 12 }, (_, i) => {
+    const date = dateAt(start + i);
+    const item = data[date.month - 1];
     const value = item[metrics[metric]];
     const readable = metric === 'temp' ? `最高 ${format(value, '℃')}・最低 ${format(item.low, '℃')}` : metricValue(metric, value);
-    const bar = metric === 'temp' ? plotBar(item.high, String(item.high)) + plotBar(item.low, String(item.low), 'low-bar') : plotBar(value === null ? null : chartValue(metric, value), readable);
-    return `<button type="button" class="chart-bar" data-month="${item.month}" aria-current="${item.month === month}" aria-label="${item.month}月 ${readable}を表示" title="${item.month}月 ${readable}">
-      <span class="bar-area" aria-hidden="true" style="--baseline:${percent(-min)}%">${bar}</span><span>${item.month}月</span></button>`;
+    const amount = metric === 'rain' && item.monthlyPrecipitation !== null ? `${Math.round(item.monthlyPrecipitation)}mm` : '';
+    const bar = metric === 'temp' ? plotBar(item.high, String(item.high)) + plotBar(item.low, String(item.low), 'low-bar') : plotBar(value === null ? null : chartValue(metric, value), readable, '', amount);
+    const label = `${date.month}月 ${readable}${amount ? `、月平均降水量 ${amount}` : ''}（${date.year}年）`;
+    const key = dateKey(date.year, date.month, 1);
+    return `<button type="button" class="chart-bar" data-month="${key}" aria-current="${date.year === year && date.month === month}" aria-label="${label}を表示" title="${label}">
+      <span class="bar-area" aria-hidden="true" style="--baseline:${percent(-min)}%">${bar}</span><span aria-hidden="true">${date.month}月 <small class="chart-year">${i === 0 || date.month === 1 ? date.year : ''}</small></span></button>`;
   }).join('')}</div><div class="graph-key">
-    ${metric === 'temp' ? '<span><i></i>平均最高（℃）</span><span><i class="low-bar"></i>平均最低（℃）</span>' : metric === 'wind' ? '<span>km/h</span>' : ''}</div></div>`;
+    ${metric === 'temp' ? '<span><i></i>平均最高（℃）</span><span><i class="low-bar"></i>平均最低（℃）</span>' : metric === 'rain' ? '<span>降水率（%）／月平均降水量（mm）</span>' : metric === 'wind' ? '<span>km/h</span>' : ''}</div></div>`;
 }
 
 let previousMonthKey = '';

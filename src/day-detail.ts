@@ -5,7 +5,7 @@ import { japaneseHolidays } from './holidays.ts';
 import { historicalNightCloud, summarizeDayparts } from './hourly.ts';
 import type { DailyWeather, HourlyWeather } from './open-meteo.ts';
 import type { Place } from './places.ts';
-import { calendarMonth, classifyWeather, compareSunshinePeriods, sampleDateKeys, sunshineRatio } from './statistics.ts';
+import { calendarMonth, classifyWeather, compareSunshinePeriods, sampleDateKeys, sunshineRatio, wilsonInterval } from './statistics.ts';
 import type { YearRange } from './statistics.ts';
 import { element, textStatus } from './ui.ts';
 import { fetchWithLimit, loadHourlyMonth } from './weather-data.ts';
@@ -22,7 +22,7 @@ function windowText(window: TimeWindow | null, date: string) { return window ? `
 
 type Detail = {
   date: string; place: Place; elevation: number; years: YearRange; index: ReadonlyMap<string, DailyWeather>;
-  smoothing: boolean; sunshineThreshold: number; shareUrl: string;
+  smoothing: boolean; sunshineThreshold: number; shareUrl: string; useRainRating: boolean;
   alternate?: () => Detail;
 };
 
@@ -33,6 +33,9 @@ export function openDayDetail(detail: Detail) {
   const holiday = japaneseHolidays(year).find((entry) => entry.date === date)?.name;
   const options = { smoothing, sunshineThreshold };
   const stats = calendarMonth(index, years, year, month, options).days[day - 1];
+  const rating = detail.useRainRating ? stats.rainRating : stats.rating;
+  const interval = detail.useRainRating ? wilsonInterval(stats.rainCount, stats.sampleCount) : stats.sunnyInterval;
+  const margin = interval ? `・誤差の目安±${((interval.upper - interval.lower) * 50).toFixed(1)}ポイント` : '';
   const comparison = compareSunshinePeriods(index, years.lastYear, month, day, options);
   const atNight = moonlessNight(date, place, elevation);
   const astronomy = dailyAstronomy(date, place, elevation);
@@ -50,7 +53,8 @@ export function openDayDetail(detail: Detail) {
   const node = element('day-content');
   element('day-title').textContent = `${year}年${month}月${day}日${holiday ? ` · ${holiday}` : ''}`;
   node.innerHTML = `<p class="detail-place"></p>${detail.alternate ? '<button type="button" id="detail-alternate">もう一方の地点の詳細</button>' : ''}
-    <div class="detail-factors"><span>晴天率 <strong>${rate(stats.sunnyRate)}</strong></span><span>降水率 <strong>${rate(stats.rainRate)}</strong></span><span>${stats.rating ?? '評価なし'}・${stats.sampleCount}サンプル</span></div>
+    <div class="detail-factors"><span>晴天率 <strong>${rate(stats.sunnyRate)}</strong></span><span>降水率 <strong>${rate(stats.rainRate)}</strong></span><span>${rating ?? '評価なし'}</span></div>
+    <p class="muted">サンプル数${stats.sampleCount}${margin}</p>
     <p class="detail-quote"></p>
     <section><h3>各年の天気</h3><div class="weather-strip" aria-label="各年の天気">${weatherRows.map(({ key, weather, tone }) => `<span class="strip-${tone}" title="${key.slice(0, 4)}年 ${weather ?? '欠測'}">${key.slice(2, 4)}</span>`).join('')}</div>
     <div class="strip-key"><span class="strip-sunny">晴れ</span><span class="strip-cloud">くもり</span><span class="strip-rain">雨</span></div>
@@ -72,7 +76,7 @@ export function openDayDetail(detail: Detail) {
     return event ? tokyoTime(event.time, date) : '—';
   };
   element<HTMLAnchorElement>('add-calendar').href = googleCalendarLink(date, place.name, [
-    `晴天率${rate(stats.sunnyRate)}・降水率${rate(stats.rainRate)}・3段階評価 ${stats.rating ?? 'データなし'}`,
+    `晴天率${rate(stats.sunnyRate)}・降水率${rate(stats.rainRate)}・3段階評価 ${rating ?? 'データなし'}`,
     `月齢 ${moon ? `${moon.age.toFixed(1)} ${moon.name}` : '—'}`,
     `日の出 ${sunTime('日の出')}／日の入り ${sunTime('日の入り')}`,
     `ゴールデンアワー ${astronomy.golden.map((window) => windowText(window, date)).join('／')}`,

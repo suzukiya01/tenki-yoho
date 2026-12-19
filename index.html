@@ -50,6 +50,7 @@
             <button id="copy-link" type="button">リンクをコピー</button>
           </div>
         </div>
+        <button id="remember-place" class="remember-place" type="button" hidden>この地点を記憶</button>
         <p id="location-error" class="inline-error" role="status" hidden></p>
         <form id="search-form" class="inline-form">
           <label for="place-search" class="sr-only">住所・地名</label>
@@ -128,7 +129,14 @@
         </section>
 
         <section class="panel chart-panel" aria-labelledby="chart-title">
-          <h2 id="chart-title">月別の晴天率</h2>
+          <div class="chart-heading">
+            <div><h2 id="chart-title">月別の晴天率</h2><p id="chart-range" class="muted" aria-live="polite"></p></div>
+            <div class="chart-controls" role="group" aria-label="月別グラフの表示期間">
+              <button id="chart-prev" type="button">〈 前の12か月</button>
+              <button id="chart-reset" type="button">今月から</button>
+              <button id="chart-next" type="button">次の12か月 〉</button>
+            </div>
+          </div>
           <div id="monthly-chart"></div>
         </section>
       </div>

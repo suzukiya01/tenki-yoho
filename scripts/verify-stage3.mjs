@@ -5,6 +5,7 @@ import { chromium } from 'playwright-core';
 import { preview } from 'vite';
 
 const shotDir = 'docs/screenshots';
+const skipScreenshots = process.env.TENKI_SKIP_SCREENSHOTS === '1';
 const tmp = path.resolve('.browser-tmp');
 await mkdir(tmp, { recursive: true });
 await mkdir(shotDir, { recursive: true });
@@ -69,7 +70,7 @@ function hourly(params) {
 async function capture(page, width, type, view = 'page') {
   await page.mouse.move(0, 0);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
-  await page.screenshot({ path: `${shotDir}/stage3-${width}-${type}.png`, animations: 'disabled', fullPage: view === 'page' });
+  if (!skipScreenshots) await page.screenshot({ path: `${shotDir}/stage3-${width}-${type}.png`, animations: 'disabled', fullPage: view === 'page' });
 }
 
 async function ready(page, name) {
@@ -141,12 +142,12 @@ try {
     assert.equal(await page.locator('[data-date="2027-01-01"] .cell-forecast').count(), 1);
     assert.equal(await page.locator('[data-date="2027-01-02"] .cell-forecast').count(), 0);
     for (let i = 0; i < 4; i += 1) await page.getByRole('button', { name: '翌月' }).click();
-    if (fromArchive) assert.deepEqual(await histogram(page), { ふつう: 30, 晴れやすい: 1 });
+    if (fromArchive) assert.deepEqual(await histogram(page), { ふつう: 18, 晴れやすい: 8, 崩れやすい: 5 });
     const holiday = page.locator('[data-date="2027-05-03"]');
     assert.equal(await holiday.locator('.holiday-short').textContent(), '憲法記念');
     assert.equal(await holiday.locator('.holiday-short').isVisible(), width === 375);
     await page.getByRole('button', { name: '翌月' }).click();
-    if (fromArchive) assert.deepEqual(await histogram(page), { ふつう: 24, 晴れやすい: 2, 崩れやすい: 4 });
+    if (fromArchive) assert.deepEqual(await histogram(page), { ふつう: 17, 晴れやすい: 6, 崩れやすい: 7 });
     assert.equal(hourlyCalls, 0);
 
     await page.setViewportSize({ width, height: width === 375 ? 1490 : 1350 });
@@ -207,7 +208,7 @@ try {
   }
   assert.deepEqual(failures, []);
   const tiles = (await Promise.all(tileCache.values())).filter(Boolean).length;
-  console.log(`段階3のブラウザ検証に合格。スクリーンショット10枚、取得できた地図タイル ${tiles}枚。`);
+  console.log(`段階3のブラウザ検証に合格。${skipScreenshots ? '' : 'スクリーンショット10枚、'}取得できた地図タイル ${tiles}枚。`);
 } finally {
   await browser?.close();
   await server.close();

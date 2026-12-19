@@ -25,12 +25,14 @@ const activeKey = 'active-place';
 const noRecords = indexDailyWeather([]);
 const shared = readSharedView(location.search);
 let place = shared?.place ?? TOKYO_STATION;
+let placeFromLink = Boolean(shared);
 let saveDefault = place.name;
 let savedPlaces: SavedPlace[] = [];
 let today = todayInTokyo();
 let now = new Date();
 let year = shared?.year ?? Number(today.slice(0, 4));
 let month = shared?.month ?? Number(today.slice(5, 7));
+let chartOffset = 0;
 let archive: Archive | null = null;
 let index = noRecords;
 let archiveState: 'loading' | 'ready' | 'error' = 'loading';
@@ -59,6 +61,7 @@ const saveInput = element<HTMLInputElement>('save-name');
 const saveForm = element<HTMLFormElement>('save-form');
 const saveButton = element<HTMLButtonElement>('save-place');
 const locate = element<HTMLButtonElement>('locate');
+const rememberPlace = element<HTMLButtonElement>('remember-place');
 const searchButton = element<HTMLButtonElement>('search-submit');
 const searchResults = element<HTMLUListElement>('search-results');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -121,6 +124,7 @@ function renderLocation() {
   element('place-title').textContent = place.name;
   element('place-coordinates').textContent = coordinateText(place);
   element('place-elevation').textContent = archive?.elevation != null ? `標高 約${Math.round(archive.elevation)}m（データ格子）` : '標高 —（データ格子）';
+  rememberPlace.hidden = !placeFromLink;
 }
 
 function renderMetrics() {
@@ -137,7 +141,7 @@ function renderMetrics() {
   const selection = updateFilter(primary, { firstYear, lastYear });
   updateNights({ firstYear, lastYear }, primary.size > 0);
   renderCalendar(primary, {
-    year, month, metric, today, firstYear, lastYear, ...options, loading: !compared && archiveState === 'loading',
+    year, month, metric, today, chartOffset, firstYear, lastYear, ...options, loading: !compared && archiveState === 'loading',
     comparison: compared?.[1].index, forecast: compared?.[0].forecasts ?? forecasts, secondForecast: compared?.[1].forecasts,
     filtered: selection, stars: nightDates,
   }, compared && [compared[0].place.name, compared[1].place.name]);
@@ -284,6 +288,7 @@ function setPlace(value: Place, suggestedName = value.name) {
   const changed = place.latitude !== value.latitude || place.longitude !== value.longitude;
   placeRequest += 1;
   place = value;
+  placeFromLink = false;
   void writeLocal(activeKey, value);
   if (compared) { compared = undefined; renderCompare(); renderMetrics(); }
   compareRequest += 1;
@@ -302,6 +307,16 @@ function setPlace(value: Place, suggestedName = value.name) {
     renderMetrics();
   }
 }
+
+rememberPlace.addEventListener('click', async () => {
+  const selected = place;
+  const stored = await writeLocal(activeKey, selected);
+  if (stored && place === selected) {
+    placeFromLink = false;
+    renderLocation();
+  }
+  toast(stored ? 'この地点を記憶しました。' : '端末の保存領域に地点を記憶できませんでした。');
+});
 
 element('search-form').addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -431,7 +446,7 @@ element('compare-start').addEventListener('click', () => {
   void comparePlaces(first, second);
 });
 
-async function comparePlaces(first?: Place, second?: Place) {
+async function comparePlaces(first?: Place, second?: Place, fromLink = false) {
   const request = ++compareRequest;
   const status = element('compare-message');
   if (!first || !second || (first.latitude === second.latitude && first.longitude === second.longitude)) {
@@ -455,13 +470,14 @@ async function comparePlaces(first?: Place, second?: Place) {
     compared = result;
     const primary = result[0];
     place = primary.place;
+    if (!fromLink) placeFromLink = false;
     saveDefault = place.name;
     archive = primary.archive;
     index = primary.index;
     forecasts = primary.forecasts;
     archiveState = 'ready';
     forecastPending = false;
-    void writeLocal(activeKey, place);
+    if (!fromLink) void writeLocal(activeKey, place);
     textStatus(element('location-error'), '');
     renderLocation();
     renderCharacter();
@@ -488,10 +504,10 @@ function openDate(date: string) {
   if (pair) {
     function member(side: 0 | 1): Parameters<typeof openDayDetail>[0] {
       const entry = pair![side];
-      return { date, place: entry.place, index: entry.index, elevation: entry.archive.elevation ?? 0, years, shareUrl, ...weatherOptions(), alternate: () => member(side === 0 ? 1 : 0) };
+      return { date, place: entry.place, index: entry.index, elevation: entry.archive.elevation ?? 0, years, shareUrl, useRainRating: metric === 'rain', ...weatherOptions(), alternate: () => member(side === 0 ? 1 : 0) };
     }
     openDayDetail(member(0));
-  } else openDayDetail({ date, place, index, years, shareUrl, elevation: archive?.elevation ?? 0, ...weatherOptions() });
+  } else openDayDetail({ date, place, index, years, shareUrl, useRainRating: metric === 'rain', elevation: archive?.elevation ?? 0, ...weatherOptions() });
 }
 
 element('calendar-days').addEventListener('click', (event) => {
@@ -578,10 +594,16 @@ function setMonth(target: string) {
 element('prev-month').addEventListener('click', () => setMonth(dateKey(year, month - 1, 1)));
 element('next-month').addEventListener('click', () => setMonth(dateKey(year, month + 1, 1)));
 element('this-month').addEventListener('click', () => setMonth(today));
+for (const [id, delta] of [['chart-prev', -1], ['chart-next', 1], ['chart-reset', 0]] as const) {
+  element(id).addEventListener('click', () => {
+    chartOffset = delta === 0 ? 0 : chartOffset + delta;
+    renderMetrics();
+  });
+}
 element('monthly-chart').addEventListener('click', (event) => {
   const button = (event.target as Element).closest<HTMLButtonElement>('button[data-month]');
   if (!button) return;
-  setMonth(dateKey(year, Number(button.dataset.month), 1));
+  setMonth(button.dataset.month!);
   const heading = element('month-title');
   heading.tabIndex = -1;
   heading.focus({ preventScroll: true });
@@ -642,14 +664,16 @@ window.addEventListener('online', () => {
 });
 renderConnectivity();
 async function startWeather() {
-  if (!shared && !navigator.onLine) {
-    place = await readLocal<Place>(activeKey) ?? place;
+  if (!shared) {
+    const remembered = await readLocal<Place>(activeKey);
+    if (weatherRequest !== 0) return;
+    place = remembered ?? TOKYO_STATION;
     saveDefault = place.name;
   }
+  const initial = refreshWeather();
   if (shared?.comparison) {
-    await refreshWeather();
     element<HTMLDetailsElement>('compare-settings').open = true;
-    await comparePlaces(shared.place, shared.comparison);
-  } else await refreshWeather();
+    await Promise.all([initial, comparePlaces(shared.place, shared.comparison, true)]);
+  } else await initial;
 }
 void startWeather();

@@ -6,6 +6,7 @@ export type WeatherRating = '晴れやすい' | 'ふつう' | '崩れやすい';
 export type YearRange = { firstYear: number; lastYear: number };
 export type StatisticsOptions = { smoothing?: boolean; sunshineThreshold?: number };
 export const DEFAULT_SUNSHINE_THRESHOLD = 0.4;
+export const DAY_RATING_POINTS = 4;
 
 export function sunshineRatio(sunshine: number | null, daylight: number | null): number | null {
   return sunshine !== null && daylight !== null && daylight > 0 ? sunshine / daylight : null;
@@ -35,10 +36,11 @@ export function wilsonInterval(success: number, total: number, z = 1.645) {
   };
 }
 
-export function rateWeatherDay(interval: ReturnType<typeof wilsonInterval>, monthRate: number | null): WeatherRating | null {
-  if (interval === null || monthRate === null) return null;
-  if (interval.lower > monthRate) return '晴れやすい';
-  if (interval.upper < monthRate) return '崩れやすい';
+export function rateWeatherDay(dayRate: number | null, monthRate: number | null): WeatherRating | null {
+  if (dayRate === null || monthRate === null) return null;
+  const difference = (dayRate - monthRate) * 100;
+  if (difference >= DAY_RATING_POINTS - 1e-10) return '晴れやすい';
+  if (difference <= -DAY_RATING_POINTS + 1e-10) return '崩れやすい';
   return 'ふつう';
 }
 
@@ -126,7 +128,18 @@ function summarizeMonth(index: ReadonlyMap<string, DailyWeather>, years: YearRan
     const year = Number(date.slice(0, 4));
     return year >= years.firstYear && year <= years.lastYear && date.slice(4, 8) === prefix;
   });
-  return summarize(samples, threshold);
+  const totals = new Map<number, { sum: number; days: number }>();
+  for (const { date, precipitation } of samples) {
+    if (precipitation === null) continue;
+    const year = Number(date.slice(0, 4));
+    const total = totals.get(year) ?? { sum: 0, days: 0 };
+    total.sum += precipitation;
+    total.days += 1;
+    totals.set(year, total);
+  }
+  const complete = [...totals].filter(([year, total]) => total.days === daysInMonth(year, month));
+  const monthlyPrecipitation = complete.length ? complete.reduce((sum, [, total]) => sum + total.sum, 0) / complete.length : null;
+  return { ...summarize(samples, threshold), monthlyPrecipitation };
 }
 
 export function monthlySummaries(
@@ -147,11 +160,12 @@ export function calendarMonth(
     const day = position + 1;
     const dates = sampleDateKeys(years, month, day, smoothing);
     const weather = summarize(collectSamples(index, dates), sunshineThreshold);
-    return { day, ...weather, rating: rateWeatherDay(weather.sunnyInterval, summary.sunnyRate) };
+    return { day, ...weather, rating: rateWeatherDay(weather.sunnyRate, summary.sunnyRate),
+      rainRating: rateWeatherDay(summary.rainRate, weather.rainRate) };
   });
   const sunnyTop = days.filter((day) => day.rating === '晴れやすい')
     .sort((a, b) => (b.sunnyRate ?? 0) - (a.sunnyRate ?? 0) || a.day - b.day).slice(0, 3);
-  const rainTop = days.filter((day) => day.rating === '崩れやすい' && (day.rainRate ?? 0) > 0)
+  const rainTop = days.filter((day) => day.rainRating === '崩れやすい')
     .sort((a, b) => (b.rainRate ?? 0) - (a.rainRate ?? 0) || a.day - b.day).slice(0, 3);
   return { days, summary, sunnyTop, rainTop };
 }
