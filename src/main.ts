@@ -2,6 +2,7 @@ import './style.css';
 import { registerAppWorker } from './pwa.ts';
 import { moonlessNight, moonSvg } from './astronomy.ts';
 import { openDayDetail } from './day-detail.ts';
+import { renderWeekly } from './forecast-overview.ts';
 import { historicalNightCloud } from './hourly.ts';
 import { japaneseHolidays } from './holidays.ts';
 import { metricNames, renderCalendar } from './calendar-view.ts';
@@ -11,6 +12,8 @@ import { dateKey, daysInMonth, historyRange, todayInTokyo, weekday } from './dat
 import type { HistoryPeriod } from './dates.ts';
 import { coordinateText, currentCoordinates, reverseAddress, searchPlaces, TOKYO_STATION } from './places.ts';
 import type { Place, SavedPlace } from './places.ts';
+import { placeNotices } from './place-notices.ts';
+import { openSavedComparison, SAVE_LIMIT } from './saved-comparison.ts';
 import { exportPhotoRecords, importPhotoRecords, onPhotoRecordsChanged, photoDates, photoPlaceKey } from './photo-records.ts';
 import { calendarMonth, indexDailyWeather, sampleDateKeys } from './statistics.ts';
 import { readLocal, writeLocal } from './storage.ts';
@@ -145,6 +148,8 @@ function renderMetrics() {
   const dayStat = primary.size ? calendarMonth(primary, {firstYear: todayEnd - 9, lastYear: todayEnd}, yearForToday, monthForToday, options).days[dayForToday - 1] : undefined;
   renderToday({ date: today, place, elevation: archive?.elevation ?? 0, forecasts, pending: forecastPending,
     threshold: options.sunshineThreshold, moon, stats: dayStat });
+  renderWeekly(today, place, forecasts, primary, { firstYear, lastYear }, options);
+  placeNotices(place);
   const selection = updateFilter(primary, { firstYear, lastYear });
   updateNights({ firstYear, lastYear }, primary.size > 0);
   const recordPlaces = compared ? compared.map((entry) => entry.place) : [place];
@@ -434,6 +439,7 @@ function comparisonOptions(): SavedPlace[] {
 function renderSaved() {
   const node = element('saved-places');
   node.hidden = !savedPlaces.length;
+  element('saved-comparison-open').hidden = !savedPlaces.length;
   node.replaceChildren(...savedPlaces.map(({ id, ...saved }) => {
     const chip = document.createElement('li');
     const select = document.createElement('button');
@@ -591,12 +597,24 @@ saveForm.addEventListener('submit', async (event) => {
   const selected = { ...place, name };
   const id = JSON.stringify([selected.latitude, selected.longitude, name]);
   await savedReady;
-  if (!savedPlaces.some((entry) => entry.id === id)) savedPlaces = [...savedPlaces, { ...selected, id }];
+  if (!savedPlaces.some((entry) => entry.id === id)) {
+    if (savedPlaces.length >= SAVE_LIMIT) { toast('保存地点は10地点までです。'); return; }
+    savedPlaces = [...savedPlaces, { ...selected, id }];
+  }
   renderSaved();
   saveForm.hidden = true;
   saveButton.setAttribute('aria-expanded', 'false');
   saveButton.focus();
   toast(await writeLocal(savedKey, savedPlaces) ? '地点を保存しました。' : '端末の保存領域に地点を保存できませんでした。');
+});
+
+element('saved-comparison-open').addEventListener('click', () => {
+  void openSavedComparison(savedPlaces, { today, now, period, ...weatherOptions(), select: setPlace });
+});
+
+element('weekly-days').addEventListener('click', (event) => {
+  const date = (event.target as Element).closest<HTMLElement>('[data-weekly-date]')?.dataset.weeklyDate;
+  if (date) openDate(date);
 });
 
 const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>('button[data-metric]'));

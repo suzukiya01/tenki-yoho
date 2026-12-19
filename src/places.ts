@@ -68,15 +68,24 @@ function municipalityNames() {
   return municipalities;
 }
 
-export async function reverseAddress({ latitude, longitude }: Coordinates) {
-  const response = await get('https://mreversegeocoder.gsi.go.jp/reverse-geocoder/LonLatToAddress', {
-    lat: latitude.toFixed(5), lon: longitude.toFixed(5),
-  });
-  const { results } = await response.json();
+export function reverseMunicipality({ latitude, longitude }: Coordinates) {
+  const lat = latitude.toFixed(5);
+  const lon = longitude.toFixed(5);
+  return cached(`address:reverse-gsi:${lat},${lon}`, async () => {
+    const response = await get('https://mreversegeocoder.gsi.go.jp/reverse-geocoder/LonLatToAddress', { lat, lon });
+    const { results } = await response.json();
+    return typeof results?.muniCd === 'string' && /^\d{4,5}$/.test(results.muniCd)
+      ? { muniCd: results.muniCd.padStart(5, '0') as string, town: typeof results.lv01Nm === 'string' ? results.lv01Nm as string : '' }
+      : null;
+  }, 30 * 86400_000);
+}
+
+export async function reverseAddress(point: Coordinates) {
+  const results = await reverseMunicipality(point);
   if (!results) return null;
   const names = await municipalityNames().catch(() => undefined);
   const city = names?.get(String(Number(results.muniCd))) ?? '';
-  return `${city}${typeof results.lv01Nm === 'string' ? results.lv01Nm : ''}` || null;
+  return `${city}${results.town}` || null;
 }
 
 export function coordinateText({ latitude, longitude }: Coordinates) {

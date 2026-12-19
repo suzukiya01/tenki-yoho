@@ -97,6 +97,8 @@ try {
       return route.fulfill({ headers: cors, json: Number(request.searchParams.get('longitude')) < 138 ? kyoto : tokyo });
     });
     await context.route('https://api.open-meteo.com/**', (route) => {
+      const query = new URL(route.request().url()).searchParams;
+      if (query.has('minutely_15') || query.has('elevation') || query.get('hourly')?.includes('cloud_cover_low')) return route.abort();
       calls.forecast += 1;
       return route.fulfill({ headers: cors, json: forecast });
     });

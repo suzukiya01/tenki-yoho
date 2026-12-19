@@ -64,7 +64,9 @@ async function scenario(width, { date = '2026-12-18', type = 'sunny', rateLimit 
     return route.fulfill({ headers: cors, json: archive });
   });
   await context.route('https://api.open-meteo.com/**', (route) => {
-    if (new URL(route.request().url()).searchParams.get('models') === 'jma_seamless') calls.forecast += 1;
+    const query = new URL(route.request().url()).searchParams;
+    if (query.has('minutely_15') || query.has('elevation') || query.get('hourly')?.includes('cloud_cover_low')) return route.abort();
+    if (query.get('models') === 'jma_seamless') calls.forecast += 1;
     if (type === 'unknown') return route.fulfill({ status: 503, headers: cors });
     return route.fulfill({ headers: cors, json: todayForecast(date, type) });
   });

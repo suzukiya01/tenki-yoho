@@ -109,7 +109,9 @@ try {
       return route.fulfill({ headers: cors, json: hourly(params) });
     });
     await context.route('https://api.open-meteo.com/**', (route) => {
-      assert.equal(new URL(route.request().url()).searchParams.get('forecast_days'), '11');
+      const query = new URL(route.request().url()).searchParams;
+      if (query.has('minutely_15') || query.has('elevation') || query.get('hourly')?.includes('cloud_cover_low')) return route.abort();
+      assert.equal(query.get('forecast_days'), '11');
       return route.fulfill({ headers: cors, json: forecast });
     });
     await context.route('https://msearch.gsi.go.jp/**', (route) => route.fulfill({ headers: cors, json: [

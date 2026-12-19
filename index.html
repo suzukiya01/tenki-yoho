@@ -33,7 +33,15 @@
     </header>
 
     <main class="shell main-content">
-      <section id="today-card" class="panel today-card" aria-labelledby="today-title"><h2 id="today-title">今日</h2></section>
+      <section id="today-card" class="panel today-card" aria-labelledby="today-title">
+        <div id="today-warnings" class="today-warnings" aria-live="polite" hidden></div>
+        <p id="today-rain" class="today-rain" aria-live="polite" hidden></p>
+        <div id="today-content"><h2 id="today-title">今日</h2></div>
+      </section>
+      <section id="weekly-forecast" class="panel weekly-panel" aria-labelledby="weekly-title" hidden>
+        <h2 id="weekly-title">週間予報</h2><div id="weekly-days" class="weekly-days"></div>
+        <p id="weekly-confidence-source" class="notice-source" hidden></p>
+      </section>
       <section class="panel location" aria-labelledby="place-title">
         <div class="location-heading">
           <div class="location-title">
@@ -65,6 +73,7 @@
           <button type="submit" class="primary">この名前で保存</button>
         </form>
         <ul id="saved-places" class="saved-places" aria-label="保存地点" hidden></ul>
+        <button id="saved-comparison-open" class="remember-place" type="button" hidden>保存地点を比べる</button>
         <details class="record-menu">
           <summary>撮影記録の管理</summary>
           <p class="muted">記録はこの端末に保存され、端末間では同期しません。</p>
@@ -161,6 +170,15 @@
       <div id="map-selection" class="map-selection">
         <div aria-live="polite"><p id="pin-coordinates"></p><p id="pin-address"></p></div>
         <div class="map-buttons"><button id="center-pin" type="button">地図の中央にピン</button><button id="confirm-pin" type="button" class="primary" disabled>この地点で表示</button></div>
+      </div>
+    </dialog>
+
+    <dialog id="saved-comparison-dialog" aria-labelledby="saved-comparison-title">
+      <div class="map-heading"><h2 id="saved-comparison-title">保存地点を比べる</h2><form method="dialog"><button type="submit" aria-label="保存地点の比較を閉じる"><i data-lucide="x"></i></button></form></div>
+      <p id="saved-comparison-status" class="muted"></p>
+      <p class="comparison-scroll-hint muted">横にスクロールすると残りの日付を見られます。</p>
+      <div class="saved-comparison-scroll" tabindex="0" aria-label="保存地点の比較表">
+        <table id="saved-comparison-table"><thead></thead><tbody></tbody></table>
       </div>
     </dialog>
     <dialog id="day-dialog" aria-labelledby="day-title">

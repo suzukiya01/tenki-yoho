@@ -2,7 +2,7 @@ import {
   Bookmark, Camera, ChevronLeft, ChevronRight, Cloud, CloudRain, createIcons, Droplet, Info, LocateFixed, Map,
   MapPin, Moon, Search, Snowflake, Star, Sun, Thermometer, Waves, Wind, X,
 } from 'lucide';
-import type { CalendarForecast, ForecastField } from './weather-data.ts';
+import type { CalendarForecast, ForecastField, ForecastWeather } from './weather-data.ts';
 
 const icons = {
   Bookmark, Camera, ChevronLeft, ChevronRight, Cloud, CloudRain, Droplet, Info, LocateFixed, Map, MapPin,
@@ -18,7 +18,16 @@ export function element<T extends HTMLElement = HTMLElement>(id: string): T {
 }
 
 export function forecastNote(forecast: CalendarForecast | undefined, ...fields: ForecastField[]) {
-  return fields.some((field) => forecast?.fallback.includes(field)) ? '<small class="forecast-note">※気象庁モデル以外</small>' : '';
+  return modelNote(fields.some((field) => forecast?.fallback.includes(field)));
+}
+
+export function modelNote(supplemented: boolean) {
+  return supplemented ? '<small class="forecast-note">※気象庁モデル以外</small>' : '';
+}
+
+const weatherIcons = { 晴れ: 'sun', くもり: 'cloud', 雨: 'cloud-rain', 雪: 'snowflake' } as const;
+export function weatherIcon(weather: ForecastWeather | null) {
+  return weather ? `<i data-lucide="${weatherIcons[weather]}"></i>` : '';
 }
 
 export function textStatus(node: HTMLElement, message: string) {

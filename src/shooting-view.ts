@@ -2,7 +2,10 @@ import { aboveAltitude, dailyAstronomy, equatorialAltitude, milkyWayWindows, moo
 import { noonMoon } from './character/character.ts';
 import { activeShowers } from './data/meteor-showers.ts';
 import { addDays } from './dates.ts';
+import { confidenceCredit } from './forecast-overview.ts';
+import { fogOnDay, glowNear, loadPhotoForecast } from './local-forecast.ts';
 import type { Place } from './places.ts';
+import { modelNote } from './ui.ts';
 import { AIR_FORECAST_DAYS, forecastConfidence, loadAir, loadEnsemble } from './shooting-weather.ts';
 import { forecastWeather } from './weather-data.ts';
 import type { Forecast } from './weather-data.ts';
@@ -52,6 +55,22 @@ export function showAir(target: HTMLElement, date: string, today: string, place:
   }).catch(() => undefined);
 }
 
+export function showLocalShooting(target: HTMLElement, date: string, today: string, place: Place, astro: Astro) {
+  void loadPhotoForecast(place, today).then((data) => {
+    if (!target.isConnected) return;
+    const color = [['朝焼け', '日の出'], ['夕焼け', '日の入り']].flatMap(([label, event]) => {
+      const crossing = astro.directions.find((direction) => direction.label === event);
+      const rating = glowNear(data.hours, crossing?.time);
+      return rating ? [`<span>${label}：<strong>${rating.label}</strong>${modelNote(rating.fallback)}</span>`] : [];
+    });
+    const fog = fogOnDay(data, date);
+    target.innerHTML = `${color.length ? `<p class="glow-rating">${color.join('')}</p>
+      <small class="muted">上空の雲が適度にあり、低い雲が少ないと焼けやすい</small>` : ''}
+      ${fog ? `<p class="fog-rating">${fog.kind}：<strong>${fog.label}</strong>${modelNote(fog.fallback)}</p>` : ''}`;
+    target.hidden = !color.length && !fog;
+  }).catch(() => undefined);
+}
+
 export function showConfidence(target: HTMLElement, dates: { date: string; label?: string; forecast?: Forecast }[],
   today: string, place: Place, threshold: number) {
   const end = addDays(today, 7);
@@ -69,7 +88,7 @@ export function showConfidence(target: HTMLElement, dates: { date: string; label
     });
     target.replaceChildren(...results.map((text) => Object.assign(document.createElement('span'), { textContent: text })));
     if (results.length) target.append(Object.assign(document.createElement('small'), {
-      textContent: '確からしさ：米国GFSアンサンブルによる目安', className: 'muted',
+      textContent: confidenceCredit(), className: 'muted',
     }));
     target.hidden = !results.length;
   }).catch(() => undefined);

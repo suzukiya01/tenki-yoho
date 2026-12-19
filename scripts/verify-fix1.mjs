@@ -85,7 +85,7 @@ async function exercise(browser, width, height) {
     assert.equal(await today.locator('.today-condition').textContent(), heroCondition);
     assert.equal(await today.locator('.today-temperatures strong').first().evaluate((node) => getComputedStyle(node).fontSize), '28px');
     assert.ok((await today.locator('.today-temperatures').boundingBox()).y < height);
-    assert.equal(await today.locator('.today-next-item').count(), 2);
+    assert.equal(await page.locator('.weekly-day').count(), 7);
     assert.match(await today.locator('.today-night').textContent(), /星空向き|いまひとつ|望み薄/);
     assert.match(await today.locator('.today-measures').textContent(), /平均湿度\d+%/);
     await capture(page, width, 'today');

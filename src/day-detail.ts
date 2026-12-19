@@ -4,7 +4,7 @@ import { characterState, noonMoon } from './character/character.ts';
 import { japaneseHolidays } from './holidays.ts';
 import { todayInTokyo } from './dates.ts';
 import { mountPhotoRecord } from './photo-record-view.ts';
-import { shootingAstronomy, showAir, showConfidence } from './shooting-view.ts';
+import { shootingAstronomy, showAir, showConfidence, showLocalShooting } from './shooting-view.ts';
 import { historicalNightCloud, summarizeDayparts } from './hourly.ts';
 import type { DailyWeather, HourlyWeather } from './open-meteo.ts';
 import type { Place } from './places.ts';
@@ -68,7 +68,7 @@ export function openDayDetail(detail: Detail) {
       <span>最大降水確率 <strong>${measurement(forecast.precipitationProbability, '%')}</strong>${forecastNote(forecast, 'precipitationProbability')}</span>
       <span>降水量 <strong>${measurement(forecast.precipitation, 'mm')}</strong>${forecastNote(forecast, 'precipitation')}</span></div></section>` : ''}
     <section class="shooting-detail"><h3>撮影の見込み</h3>${shootingAstronomy(date, place, elevation, night, astronomy)}
-      <p class="distant-view" hidden></p><p class="forecast-confidence" hidden></p></section>
+      <div class="local-shooting" hidden></div><p class="distant-view" hidden></p><p class="forecast-confidence" hidden></p></section>
     <section class="photo-record"><h3>記録</h3>
       <form><div class="photo-fields"><label><input name="went" type="checkbox">撮影に行った</label>
       <label>評価 <select name="rating"><option value="">未評価</option><option>◎</option><option>○</option><option>△</option></select></label></div>
@@ -91,6 +91,7 @@ export function openDayDetail(detail: Detail) {
   node.querySelector('.detail-place')!.textContent = place.name;
   node.querySelector('.detail-quote')!.textContent = character.line;
   const today = todayInTokyo();
+  if (forecast) showLocalShooting(node.querySelector('.local-shooting')!, date, today, place, astronomy);
   showAir(node.querySelector('.distant-view')!, date, today, place);
   showConfidence(node.querySelector('.forecast-confidence')!, [{ date, forecast: detail.forecast }], today, place, sunshineThreshold);
   mountPhotoRecord(node.querySelector('.photo-record')!, place, date, today);
