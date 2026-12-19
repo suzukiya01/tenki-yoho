@@ -64,7 +64,7 @@ async function scenario(width, { date = '2026-12-18', type = 'sunny', rateLimit 
     return route.fulfill({ headers: cors, json: archive });
   });
   await context.route('https://api.open-meteo.com/**', (route) => {
-    calls.forecast += 1;
+    if (new URL(route.request().url()).searchParams.get('models') === 'jma_seamless') calls.forecast += 1;
     if (type === 'unknown') return route.fulfill({ status: 503, headers: cors });
     return route.fulfill({ headers: cors, json: todayForecast(date, type) });
   });

@@ -42,7 +42,7 @@ export function shootingAstronomy(date: string, place: Place, elevation: number,
 }
 
 export function showAir(target: HTMLElement, date: string, today: string, place: Place) {
-  if (date < today || date > addDays(today, Math.min(14, AIR_FORECAST_DAYS - 1))) return;
+  if (date < today || date > addDays(today, AIR_FORECAST_DAYS - 1)) return;
   void loadAir(place, today).then((days) => {
     const data = days[date];
     if (!target.isConnected || !data) return;
@@ -64,10 +64,13 @@ export function showConfidence(target: HTMLElement, dates: { date: string; label
   void loadEnsemble(place, today).then((summaries) => {
     if (!target.isConnected) return;
     const results = available.flatMap(({ date, label, weather, daylight }) => {
-      const result = forecastConfidence(summaries[date] ?? [], weather, daylight, threshold);
+      const result = forecastConfidence(summaries[date] ?? [], weather, daylight ?? 0, threshold);
       return result ? [`${label ? label + '　' : ''}${weather}の確からしさ：${result.label}（メンバーの${result.percent}%が${weather}）`] : [];
     });
     target.replaceChildren(...results.map((text) => Object.assign(document.createElement('span'), { textContent: text })));
+    if (results.length) target.append(Object.assign(document.createElement('small'), {
+      textContent: '確からしさ：米国GFSアンサンブルによる目安', className: 'muted',
+    }));
     target.hidden = !results.length;
   }).catch(() => undefined);
 }

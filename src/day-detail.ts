@@ -10,9 +10,9 @@ import type { DailyWeather, HourlyWeather } from './open-meteo.ts';
 import type { Place } from './places.ts';
 import { calendarMonth, classifyWeather, compareSunshinePeriods, sampleDateKeys, sunshineRatio, wilsonInterval } from './statistics.ts';
 import type { YearRange } from './statistics.ts';
-import { element, textStatus } from './ui.ts';
-import { fetchWithLimit, loadHourlyMonth } from './weather-data.ts';
-import type { Forecast } from './weather-data.ts';
+import { element, forecastNote, textStatus } from './ui.ts';
+import { fetchWithLimit, forecastWeather, forecastWeatherFields, loadHourlyMonth } from './weather-data.ts';
+import type { CalendarForecast } from './weather-data.ts';
 import { googleCalendarLink } from './share.ts';
 
 const dialog = element<HTMLDialogElement>('day-dialog');
@@ -27,13 +27,13 @@ function windowText(window: TimeWindow | null, date: string) { return window ? `
 type Detail = {
   date: string; place: Place; elevation: number; years: YearRange; index: ReadonlyMap<string, DailyWeather>;
   smoothing: boolean; sunshineThreshold: number; shareUrl: string; useRainRating: boolean;
-  forecast?: Forecast;
+  forecast?: CalendarForecast;
   alternate?: () => Detail;
 };
 
 export function openDayDetail(detail: Detail) {
   const request = ++generation;
-  const { date, place, elevation, years, index, smoothing, sunshineThreshold } = detail;
+  const { date, place, elevation, years, index, smoothing, sunshineThreshold, forecast } = detail;
   const [year, month, day] = date.split('-').map(Number);
   const holiday = japaneseHolidays(year).find((entry) => entry.date === date)?.name;
   const options = { smoothing, sunshineThreshold };
@@ -46,6 +46,7 @@ export function openDayDetail(detail: Detail) {
   const atNight = night.moonless;
   const astronomy = dailyAstronomy(date, place, elevation);
   const moon = noonMoon(date);
+  const predictedWeather = forecast && forecastWeather(forecast, sunshineThreshold);
   const speechWeather = stats.rating === '晴れやすい' ? '晴れ' : stats.rating === '崩れやすい' ? '雨' : stats.rating ? 'くもり' : null;
   const character = characterState(date, speechWeather, moon?.age);
   const dates = sampleDateKeys(years, month, day, false);
@@ -62,6 +63,10 @@ export function openDayDetail(detail: Detail) {
     <div class="detail-factors"><span>晴天率 <strong>${rate(stats.sunnyRate)}</strong></span><span>降水率 <strong>${rate(stats.rainRate)}</strong></span><span>${rating ?? '評価なし'}</span></div>
     <p class="muted">サンプル数${stats.sampleCount}${margin}</p>
     <p class="detail-quote"></p>
+    ${forecast ? `<section class="detail-forecast"><h3>予報</h3><div class="detail-factors"><span><strong>${predictedWeather ?? '—'}</strong>${predictedWeather ? forecastNote(forecast, ...forecastWeatherFields(forecast)) : ''}</span>
+      <span>最高／最低 <strong>${measurement(forecast.high, '℃')}／${measurement(forecast.low, '℃')}</strong>${forecastNote(forecast, 'high', 'low')}</span>
+      <span>最大降水確率 <strong>${measurement(forecast.precipitationProbability, '%')}</strong>${forecastNote(forecast, 'precipitationProbability')}</span>
+      <span>降水量 <strong>${measurement(forecast.precipitation, 'mm')}</strong>${forecastNote(forecast, 'precipitation')}</span></div></section>` : ''}
     <section class="shooting-detail"><h3>撮影の見込み</h3>${shootingAstronomy(date, place, elevation, night, astronomy)}
       <p class="distant-view" hidden></p><p class="forecast-confidence" hidden></p></section>
     <section class="photo-record"><h3>記録</h3>

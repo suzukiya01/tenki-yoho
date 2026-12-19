@@ -2,6 +2,7 @@ import {
   Bookmark, Camera, ChevronLeft, ChevronRight, Cloud, CloudRain, createIcons, Droplet, Info, LocateFixed, Map,
   MapPin, Moon, Search, Snowflake, Star, Sun, Thermometer, Waves, Wind, X,
 } from 'lucide';
+import type { CalendarForecast, ForecastField } from './weather-data.ts';
 
 const icons = {
   Bookmark, Camera, ChevronLeft, ChevronRight, Cloud, CloudRain, Droplet, Info, LocateFixed, Map, MapPin,
@@ -14,6 +15,10 @@ export function renderIcons(root: Document | HTMLElement = document) {
 
 export function element<T extends HTMLElement = HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
+}
+
+export function forecastNote(forecast: CalendarForecast | undefined, ...fields: ForecastField[]) {
+  return fields.some((field) => forecast?.fallback.includes(field)) ? '<small class="forecast-note">※気象庁モデル以外</small>' : '';
 }
 
 export function textStatus(node: HTMLElement, message: string) {

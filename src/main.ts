@@ -17,7 +17,7 @@ import { readLocal, writeLocal } from './storage.ts';
 import { readSharedView, sharedLink } from './share.ts';
 import { renderToday } from './today-view.ts';
 import { element, renderIcons, textStatus, toast } from './ui.ts';
-import { fetchWithLimit, forecastWeather, gridKey, loadArchive, loadForecast, loadHourlyMonth } from './weather-data.ts';
+import { fetchWithLimit, forecastWeather, forecastWeatherFields, gridKey, loadArchive, loadForecast, loadHourlyMonth } from './weather-data.ts';
 import type { Archive, CalendarForecast } from './weather-data.ts';
 
 const assets = import.meta.glob('../assets/character/parts/*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
@@ -112,7 +112,8 @@ function renderCharacter(animate = false) {
   element('character').dataset.condition = current.condition;
   if (current.event) element('character').dataset.event = current.event;
   else delete element('character').dataset.event;
-  element('character-weather').textContent = `今日 ${place.name}・${weather ?? (forecastPending ? '予報を取得中' : '予報なし')}`;
+  const fallback = weather && forecast && forecastWeatherFields(forecast).some((field) => forecast.fallback.includes(field));
+  element('character-weather').textContent = `今日 ${place.name}・${weather ?? (forecastPending ? '予報を取得中' : '予報なし')}${fallback ? '　※気象庁モデル以外' : ''}`;
 }
 
 function renderWeatherStatus() {

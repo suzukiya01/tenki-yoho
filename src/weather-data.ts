@@ -5,18 +5,25 @@ import { classifyWeather, sunshineRatio } from './statistics.ts';
 import type { Weather } from './statistics.ts';
 import { cached, readLocal, writeLocal } from './storage.ts';
 import { fetchWithTimeout } from './network.ts';
+import { dailyAstronomy } from './astronomy.ts';
+
+export const FORECAST_MODEL = 'jma_seamless';
+export const FORECAST_SOURCE = '予報：気象庁 MSM・GSM（Open-Meteo経由）';
+export const FORECAST_DAYS = 11;
 
 export type Forecast = {
   precipitation: number;
-  snowfallWater: number;
-  sunshine: number;
-  daylight: number;
+  snowfallWater: number | null;
+  sunshine: number | null;
+  daylight: number | null;
+  weatherCode?: number | null;
 };
 export type ForecastWeather = Weather | '雪';
 export type HourlyCloud = { time: string; cloudCover: number };
 export type CalendarForecast = Forecast & {
   high: number | null; low: number | null; precipitationProbability: number | null;
-  windSpeed: number | null; humidity: number | null; nightCloud: HourlyCloud[];
+  windSpeed: number | null; humidity: number | null; snowfall: number | null; nightCloud: HourlyCloud[];
+  fallback: ForecastField[]; fetchedAt: number;
 };
 export type Archive = Awaited<ReturnType<typeof fetchHistoricalWeather>>;
 
@@ -77,79 +84,135 @@ export async function loadArchive(point: Coordinates, now: Date, fetcher: typeof
   }
 }
 
-export async function fetchForecastDays(point: Coordinates, today: string, fetcher: typeof fetch, days: number) {
-  const dailyFields = 'precipitation_sum,snowfall_water_equivalent_sum,sunshine_duration,daylight_duration,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max';
+const fields = {
+  precipitation: ['precipitation_sum', 'precipitation', 'sum'],
+  snowfallWater: ['snowfall_water_equivalent_sum', 'snowfall_water_equivalent', 'sum'],
+  snowfall: ['snowfall_sum', 'snowfall', 'sum'],
+  sunshine: ['sunshine_duration', 'sunshine_duration', 'sum'],
+  daylight: ['daylight_duration', '', 'sum'],
+  weatherCode: ['weather_code', 'weather_code', 'max'],
+  high: ['temperature_2m_max', 'temperature_2m', 'max'],
+  low: ['temperature_2m_min', 'temperature_2m', 'min'],
+  precipitationProbability: ['precipitation_probability_max', 'precipitation_probability', 'max'],
+  windSpeed: ['wind_speed_10m_max', 'wind_speed_10m', 'max'],
+  humidity: ['relative_humidity_2m_mean', 'relative_humidity_2m', 'mean'],
+} as const;
+export type ForecastField = keyof typeof fields;
+const fieldKeys = Object.keys(fields) as ForecastField[];
+const finite = (value: unknown): number | null => typeof value === 'number' && Number.isFinite(value) ? value : null;
+type Series = { time?: unknown[] } & Record<string, unknown[] | undefined>;
+type ForecastResponse = { daily?: Series; hourly?: Series };
+
+function aggregate(series: unknown[] | undefined, indices: ReadonlyMap<string, number> | undefined, operation: 'max' | 'min' | 'mean' | 'sum') {
+  if (!series || indices?.size !== 24) return null;
+  const values = [...indices.values()].map((index) => finite(series[index])).filter((value) => value !== null);
+  if (values.length !== 24) return null;
+  if (operation === 'max') return Math.max(...values);
+  if (operation === 'min') return Math.min(...values);
+  const sum = values.reduce((total, value) => total + value, 0);
+  return operation === 'sum' ? sum : sum / 24;
+}
+
+function daylightFromSun(date: string, point: Coordinates) {
+  const { directions } = dailyAstronomy(date, point);
+  const rise = directions.find((item) => item.label === '日の出');
+  const set = directions.find((item) => item.label === '日の入り');
+  return rise && set && set.time > rise.time ? (set.time - rise.time) / 1000 : null;
+}
+
+export async function fetchForecastDays(point: Coordinates, today: string, fetcher: typeof fetch, days: number, fallbackFetcher = fetcher) {
+  const dailyFields = fieldKeys.map((key) => fields[key][0]);
+  const hourlyFields = new Set(['cloud_cover', ...fieldKeys.map((key) => fields[key][1]).filter(Boolean)]);
   const params = new URLSearchParams({
     latitude: String(point.latitude),
     longitude: String(point.longitude),
     timezone: TOKYO_TIME_ZONE,
     forecast_days: String(days),
-    daily: `${dailyFields},relative_humidity_2m_mean`,
-    hourly: 'cloud_cover,relative_humidity_2m',
+    models: FORECAST_MODEL, daily: dailyFields.join(','), hourly: [...hourlyFields].join(','),
   });
   const get = () => fetcher(`https://api.open-meteo.com/v1/forecast?${params}`);
   let response = await get();
   if (response.status === 400) {
     const problem = await response.json().catch(() => null);
     if (typeof problem?.reason === 'string' && problem.reason.includes('relative_humidity_2m_mean')) {
-      params.set('daily', dailyFields);
+      params.set('daily', dailyFields.filter((field) => field !== 'relative_humidity_2m_mean').join(','));
       response = await get();
     }
   }
   if (!response.ok) throw new Error('今日の予報を取得できませんでした。');
-  const { daily, hourly } = await response.json();
+  const fetchedAt = Date.now(); // The Forecast API response has no model issue timestamp.
+  const { daily, hourly }: ForecastResponse = await response.json();
   const tomorrow = addDays(today, 1);
   const end = addDays(today, days - 1);
-  const humidities = new Map<string, number[]>();
+  const indicesByDate = new Map<string, Map<string, number>>();
   const nightCloud: HourlyCloud[] = [];
   const finite = (value: unknown): number | null => typeof value === 'number' && Number.isFinite(value) ? value : null;
   for (const [index, time] of (Array.isArray(hourly?.time) ? hourly.time : []).entries()) {
-    if (typeof time !== 'string') continue;
+    if (typeof time !== 'string' || !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):00$/.test(time)) continue;
     const date = time.slice(0, 10);
-    const humidity = finite(hourly?.relative_humidity_2m?.[index]);
+    const indices = indicesByDate.get(date) ?? new Map<string, number>();
+    indices.set(time.slice(11, 13), index);
+    indicesByDate.set(date, indices);
     const cover = finite(hourly?.cloud_cover?.[index]);
-    if (humidity !== null) {
-      const values = humidities.get(date) ?? [];
-      values.push(humidity);
-      humidities.set(date, values);
-    }
     if (cover !== null && (date === today || date === tomorrow)) nightCloud.push({ time, cloudCover: cover });
   }
-  const records: Record<string, CalendarForecast> = {};
+  const rows = new Map<string, Record<ForecastField, number | null>>();
+  const missing = new Set<ForecastField>();
   for (const [index, date] of (Array.isArray(daily?.time) ? daily.time : []).entries()) {
     if (typeof date !== 'string' || date < today || date > end) continue;
-    const precipitation = daily?.precipitation_sum?.[index];
-    const snowfallWater = daily?.snowfall_water_equivalent_sum?.[index];
-    const sunshine = daily?.sunshine_duration?.[index];
-    const daylight = daily?.daylight_duration?.[index];
-    if (![precipitation, snowfallWater, sunshine, daylight].every(Number.isFinite)) continue;
-    const high = daily?.temperature_2m_max?.[index];
-    const low = daily?.temperature_2m_min?.[index];
-    const hourlyHumidity = humidities.get(date);
-    records[date] = { precipitation, snowfallWater, sunshine, daylight,
-      high: Number.isFinite(high) ? Math.round(high) : null, low: Number.isFinite(low) ? Math.round(low) : null,
-      precipitationProbability: finite(daily?.precipitation_probability_max?.[index]), windSpeed: finite(daily?.wind_speed_10m_max?.[index]),
-      humidity: finite(daily?.relative_humidity_2m_mean?.[index]) ?? (hourlyHumidity?.length === 24 ? hourlyHumidity.reduce((sum, value) => sum + value, 0) / 24 : null),
-      nightCloud: date === today ? nightCloud : [],
-    };
+    const row = Object.fromEntries(fieldKeys.map((key) => {
+      const [dailyKey, hourlyKey, operation] = fields[key];
+      return [key, finite(daily?.[dailyKey]?.[index]) ?? aggregate(hourly?.[hourlyKey], indicesByDate.get(date), operation)];
+    })) as Record<ForecastField, number | null>;
+    // Astronomical daylight can continue after the GSM run; it does not extend the forecast.
+    if ([row.precipitation, row.high, row.low, row.weatherCode].every((value) => value === null)) continue;
+    if (row.snowfallWater === null && row.snowfall !== null) row.snowfallWater = row.snowfall / .7;
+    row.daylight ??= daylightFromSun(date, point);
+    for (const key of fieldKeys) if (key !== 'daylight' && row[key] === null) missing.add(key);
+    rows.set(date, row);
+  }
+  let supplements: Series | undefined;
+  if (missing.size) {
+    params.set('models', 'best_match');
+    params.set('daily', [...missing].map((key) => fields[key][0]).join(','));
+    params.delete('hourly');
+    try {
+      const result = await fallbackFetcher(`https://api.open-meteo.com/v1/forecast?${params}`);
+      if (result.ok) supplements = (await result.json() as ForecastResponse).daily;
+    } catch { /* The available JMA fields remain useful without the supplements. */ }
+  }
+  const supplementIndices = new Map((supplements?.time ?? []).map((date, i) => [date, i]));
+  const records: Record<string, CalendarForecast> = {};
+  for (const [date, row] of rows) {
+    const fallback: ForecastField[] = [];
+    const i = supplementIndices.get(date);
+    if (i !== undefined) for (const key of missing) {
+      const value = finite(supplements?.[fields[key][0]]?.[i]);
+      if (row[key] !== null || value === null) continue;
+      row[key] = value;
+      fallback.push(key);
+    }
+    if (row.precipitation === null) continue;
+    records[date] = { ...row, precipitation: row.precipitation, fallback, fetchedAt,
+      high: row.high === null ? null : Math.round(row.high), low: row.low === null ? null : Math.round(row.low),
+      nightCloud: date === today ? nightCloud : [] };
   }
   return records;
 }
 
 export async function fetchTodayForecast(point: Coordinates, today: string, fetcher: typeof fetch): Promise<Forecast> {
   const { [today]: result } = await fetchForecastDays(point, today, fetcher, 1);
-  if (!result) throw new Error('今日の予報データがそろっていません。');
+  if (!result || result.snowfallWater === null || result.sunshine === null || result.daylight === null) throw new Error('今日の予報データがそろっていません。');
   const { precipitation, snowfallWater, sunshine, daylight } = result;
   return { precipitation, snowfallWater, sunshine, daylight };
 }
 
 export function loadForecast(point: Coordinates, today: string, fetcher: typeof fetch) {
-  const key = `${gridKey(point)}:${today}`;
+  const key = `forecast-window:${FORECAST_MODEL}:${gridKey(point)}:${today}`;
   if (globalThis.navigator?.onLine === false) {
-    return readLocal<{ value: Record<string, CalendarForecast> }>(`forecast-window-v2:${key}`).then(async (current) =>
-      current?.value ?? (await readLocal<{ value: Record<string, CalendarForecast> }>(`forecast-window:${key}`))?.value ?? {});
+    return readLocal<{ value: Record<string, CalendarForecast> }>(key).then((current) => current?.value ?? {});
   }
-  return cached(`forecast-window-v2:${key}`, () => fetchForecastDays(point, today, fetcher, 15), 3 * 3600_000);
+  return cached(key, () => fetchForecastDays(point, today, fetcher, FORECAST_DAYS, (url) => fetchWithTimeout(url, {}, 8_000)), 3 * 3600_000);
 }
 
 export async function loadHourlyMonth(point: Coordinates, years: readonly number[], month: number, fetcher: typeof fetch, active = () => true) {
@@ -171,6 +234,15 @@ export async function loadHourlyMonth(point: Coordinates, years: readonly number
 }
 
 export function forecastWeather(forecast: Forecast, threshold: number): ForecastWeather | null {
-  if (forecast.precipitation >= 1 && forecast.snowfallWater >= forecast.precipitation / 2) return '雪';
-  return classifyWeather(forecast.precipitation, sunshineRatio(forecast.sunshine, forecast.daylight), threshold);
+  const code = forecast.weatherCode;
+  if (forecast.precipitation >= 1 && (forecast.snowfallWater !== null
+    ? forecast.snowfallWater >= forecast.precipitation / 2
+    : code != null && (code >= 71 && code <= 77 || code === 85 || code === 86))) return '雪';
+  return classifyWeather(forecast.precipitation, sunshineRatio(forecast.sunshine, forecast.daylight), threshold)
+    ?? (code != null && code >= 0 && code <= 3 ? code <= 1 ? '晴れ' : 'くもり' : null);
+}
+
+export function forecastWeatherFields(forecast: Forecast): ForecastField[] {
+  if (forecast.precipitation >= 1) return ['precipitation', forecast.snowfallWater === null ? 'weatherCode' : 'snowfallWater'];
+  return sunshineRatio(forecast.sunshine, forecast.daylight) === null ? ['precipitation', 'weatherCode'] : ['precipitation', 'sunshine', 'daylight'];
 }

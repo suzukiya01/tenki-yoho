@@ -141,6 +141,9 @@ a { color: inherit; text-underline-offset: 3px; }
 .meteor-detail h4 { font-size: 14px; margin: 0; }
 .meteor-detail p.muted { font-size: 12px; }
 .forecast-confidence { display: grid; gap: 2px; }
+.forecast-source { display: flex; flex-wrap: wrap; column-gap: 12px; margin-top: 4px; font-size: 11px; color: var(--muted); }
+.forecast-note { display: block; font-size: 10px; font-weight: 400; color: var(--muted); line-height: 1.25; }
+.cell-forecast .forecast-note { letter-spacing: 0; overflow-wrap: anywhere; }
 .record-menu p { font-size: 12px; }
 .record-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .photo-record form { display: grid; gap: 8px; }
@@ -552,7 +555,7 @@ dialog::backdrop { background: rgb(20 29 46 / 65%); }
   .date-number { height: 14px; min-width: 18px; color: #111; line-height: 1; align-items: start; }
   .holiday-name { position: static; padding: 0; color: #111; background: transparent; white-space: normal; letter-spacing: normal; }
   .holiday-short, .rating-label, .cell-moon, .photo-mark { display: none !important; }
-  .shooting-sources, .shooting-legend, .meteor-bonus .meteor-icon { display: none !important; }
+  .shooting-sources, .shooting-legend, .meteor-bonus .meteor-icon, .forecast-note { display: none !important; }
   .cell.has-photo { padding-bottom: 2px; }
   .holiday-full, .rating .rating-sign { display: inline; }
   .main-value, .paired-values { grid-column: 1/-1; }

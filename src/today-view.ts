@@ -7,11 +7,13 @@ import type { Place } from './places.ts';
 import { skyOutlook } from './sky-outlook.ts';
 import { shootingAstronomy, showAir, showConfidence } from './shooting-view.ts';
 import type { WeatherRating } from './statistics.ts';
-import { element, renderIcons } from './ui.ts';
-import { forecastWeather } from './weather-data.ts';
+import { element, forecastNote, renderIcons } from './ui.ts';
+import { FORECAST_SOURCE, forecastWeather, forecastWeatherFields } from './weather-data.ts';
 import type { CalendarForecast, ForecastWeather } from './weather-data.ts';
 
 const icons = { 晴れ: 'sun', くもり: 'cloud', 雨: 'cloud-rain', 雪: 'snowflake' } as const;
+const fetchedTime = new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 type Today = {
   date: string; place: Place; elevation: number; forecasts: Readonly<Record<string, CalendarForecast>>; pending: boolean; threshold: number;
   moon: ReturnType<typeof noonMoon>; stats?: { sunnyRate: number | null; rating: WeatherRating | null };
@@ -47,19 +49,22 @@ export function renderToday({ date, place, elevation, forecasts, pending, thresh
   };
   const note = stats?.sunnyRate != null ? format(stats.sunnyRate * 100, '%', 1) : '—';
   const status = pending ? '予報を読み込んでいます' : '予報を取得できませんでした';
+  const updated = forecast && new Date(forecast.fetchedAt);
   const node = element('today-card');
   const open = node.querySelector<HTMLDetailsElement>('.shooting-today')?.open ?? matchMedia('(min-width: 768px)').matches;
   node.innerHTML = `<div class="today-heading"><h2 id="today-title">今日 <time datetime="${date}">${month}月${day}日（${'日月火水木金土'[weekday(date)]}）</time></h2><p class="today-place"></p></div>
     <div class="today-layout"><div class="today-main">
-      <div class="today-forecast"><span class="today-label">予報</span><span class="today-condition">${weatherIcon(weather)}${weather ?? status}</span><div class="today-temperatures"><span><small>最高</small> <strong>${format(forecast?.high, '℃')}</strong></span><span><small>最低</small> <strong>${format(forecast?.low, '℃')}</strong></span></div></div>
-      <dl class="today-measures"><div><dt>最大降水確率</dt><dd>${format(forecast?.precipitationProbability, '%')}</dd></div><div><dt>降水量</dt><dd>${format(forecast?.precipitation, 'mm', 1)}</dd></div><div><dt>日照時間</dt><dd>${format(forecast ? forecast.sunshine / 3600 : null, '時間', 1)}</dd></div><div><dt>最大風速</dt><dd>${format(forecast?.windSpeed, 'km/h', 1)}</dd></div><div><dt>平均湿度</dt><dd>${format(forecast?.humidity, '%')}</dd></div></dl>
+      <div class="today-forecast"><span class="today-label">予報</span><span class="today-condition">${weatherIcon(weather)}${weather ?? status}</span>${weather && forecast ? forecastNote(forecast, ...forecastWeatherFields(forecast)) : ''}<div class="today-temperatures"><span><small>最高</small> <strong>${format(forecast?.high, '℃')}</strong>${forecastNote(forecast, 'high')}</span><span><small>最低</small> <strong>${format(forecast?.low, '℃')}</strong>${forecastNote(forecast, 'low')}</span></div></div>
+      <p class="forecast-source">${FORECAST_SOURCE}${updated ? `<span>取得 <time datetime="${updated.toISOString()}">${fetchedTime.format(updated)}</time>（JST）</span>` : ''}</p>
+      <dl class="today-measures"><div><dt>最大降水確率</dt><dd>${format(forecast?.precipitationProbability, '%')}${forecastNote(forecast, 'precipitationProbability')}</dd></div><div><dt>降水量</dt><dd>${format(forecast?.precipitation, 'mm', 1)}${forecastNote(forecast, 'precipitation')}</dd></div><div><dt>日照時間</dt><dd>${format(forecast?.sunshine == null ? null : forecast.sunshine / 3600, '時間', 1)}${forecastNote(forecast, 'sunshine')}</dd></div><div><dt>最大風速</dt><dd>${format(forecast?.windSpeed, 'km/h', 1)}${forecastNote(forecast, 'windSpeed')}</dd></div><div><dt>平均湿度</dt><dd>${format(forecast?.humidity, '%')}${forecastNote(forecast, 'humidity')}</dd></div></dl>
       <dl class="today-astro"><div><dt>日の出／日の入り</dt><dd>${time('日の出')}／${time('日の入り')}</dd></div><div><dt>ゴールデンアワー</dt><dd>朝 ${periodText(astro.golden[0])}<br>夕 ${periodText(astro.golden[1])}</dd></div><div><dt>ブルーアワー</dt><dd>朝 ${periodText(astro.blue[0])}<br>夕 ${periodText(astro.blue[1])}</dd></div></dl>
       <dl class="today-astro today-night"><div><dt>月齢</dt><dd>${moon ? `${moon.age.toFixed(1)} ${moon.name}（${moon.reading}）` : '—'}</dd></div><div><dt>月の出／月の入り</dt><dd>${time('月の出')}／${time('月の入り')}</dd></div><div><dt>今夜の星空の見込み</dt><dd>${outlook ? `<strong>${outlook.label}</strong><br><small>夜間平均雲量 ${format(outlook.cloud, '%')}</small>` : '—'}</dd></div></dl>
     </div><aside class="today-aside" aria-label="明日・あさってと過去の統計">
-      <div class="today-next">${[1, 2].map((offset) => {
+      <div class="today-next">${[1, 2].flatMap((offset) => {
         const record = forecasts[addDays(date, offset)];
-        const condition = record ? forecastWeather(record, threshold) : null;
-        return `<div class="today-next-item"><span>${offset === 1 ? '明日' : 'あさって'}</span><strong>${weatherIcon(condition)}${condition ?? '—'}</strong><span>${format(record?.high, '℃')}／${format(record?.low, '℃')}</span><small>降水 ${format(record?.precipitationProbability, '%')}</small></div>`;
+        if (!record) return [];
+        const condition = forecastWeather(record, threshold);
+        return `<div class="today-next-item"><span>${offset === 1 ? '明日' : 'あさって'}</span><strong>${weatherIcon(condition)}${condition ?? '—'}</strong>${condition ? forecastNote(record, ...forecastWeatherFields(record)) : ''}<span>${format(record.high, '℃')}／${format(record.low, '℃')}${forecastNote(record, 'high', 'low')}</span><small>降水 ${format(record.precipitationProbability, '%')}${forecastNote(record, 'precipitationProbability')}</small></div>`;
       }).join('')}</div>
       <div class="today-historical"><span class="today-label">過去の統計</span><span>この日の晴天率（10年）</span><strong>${note}</strong><span>${stats?.rating ?? '—'}</span></div>
     </aside></div>

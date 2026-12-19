@@ -2,6 +2,7 @@ import { addDays, TOKYO_TIME_ZONE } from './dates.ts';
 import { fetchWithTimeout } from './network.ts';
 import type { Place } from './places.ts';
 import { cached, readLocal, updateLocal } from './storage.ts';
+import { FORECAST_MODEL } from './weather-data.ts';
 
 const recordKey = 'photo-records-v1';
 const ratings = ['', '◎', '○', '△'] as const;
@@ -56,7 +57,7 @@ export async function attachActualWeather(record: PhotoRecord, weather: ActualWe
 export function actualWeather(place: Place, date: string, today: string) {
   const older = date <= addDays(today, -5);
   const source = older ? 'archive' : 'forecast';
-  const key = `photo-weather:${source}:${id(place, date)}`;
+  const key = `photo-weather:${older ? source : FORECAST_MODEL}:${id(place, date)}`;
   return cached<ActualWeather>(key, async () => {
     if (navigator.onLine === false || date >= today) throw new Error('過去天気がありません。');
     const params = new URLSearchParams({ latitude: String(place.latitude), longitude: String(place.longitude),
@@ -65,6 +66,7 @@ export function actualWeather(place: Place, date: string, today: string) {
       params.set('start_date', date);
       params.set('end_date', date);
     } else {
+      params.set('models', FORECAST_MODEL);
       params.set('past_days', String(Math.round((Date.parse(today) - Date.parse(date)) / 86400_000)));
       params.set('forecast_days', '1');
     }

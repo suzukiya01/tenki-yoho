@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { characterCondition, characterState, noonMoon } from '../src/character/character.ts';
 import { lines } from '../src/character/lines.ts';
 import { fetchForecastDays, fetchTodayForecast, forecastWeather } from '../src/weather-data.ts';
@@ -11,7 +12,10 @@ test('日別湿度の非対応時は時間別の24件を平均し、今夜の雲
   let calls = 0;
   const result = await fetchForecastDays({ latitude: 35.68, longitude: 139.77 }, date, async (url) => {
     const query = new URL(url).searchParams;
-    assert.equal(query.get('hourly'), 'cloud_cover,relative_humidity_2m');
+    if (query.get('models') === 'best_match') return Response.json({ daily: { time: [] } });
+    assert.equal(query.get('models'), 'jma_seamless');
+    assert.match(query.get('hourly'), /cloud_cover/);
+    assert.match(query.get('hourly'), /relative_humidity_2m/);
     if (++calls === 1) {
       assert.match(query.get('daily'), /relative_humidity_2m_mean/);
       return Response.json({ reason: 'Unsupported: relative_humidity_2m_mean' }, { status: 400 });
@@ -25,10 +29,46 @@ test('日別湿度の非対応時は時間別の24件を平均し、今夜の雲
     });
   }, 2);
   assert.equal(result[date].humidity, 70);
+  assert.ok(!result[date].fallback.includes('humidity'));
   assert.equal(result[date].precipitationProbability, 70);
   assert.equal(result[date].windSpeed, 9);
   assert.equal(result[next].humidity, null);
   assert.equal(result[date].nightCloud.at(-1).time, `${next}T00:00`);
+});
+
+test('気象庁の有効日だけを採用し、おまかせ設定は欠けた項目のみ補う', async () => {
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/feature-1-weather.json', import.meta.url), 'utf8'));
+  const requested = [];
+  const records = await fetchForecastDays({ latitude: 35.6812, longitude: 139.7671 }, '2026-12-19', async (url) => {
+    const params = new URL(url).searchParams;
+    requested.push(params);
+    return Response.json(params.get('models') === 'jma_seamless' ? fixture.forecast : fixture.forecastSupplement);
+  }, 11);
+  assert.deepEqual(requested.map((query) => query.get('models')), ['jma_seamless', 'best_match']);
+  assert.deepEqual(requested[1].get('daily').split(',').sort(), ['precipitation_probability_max', 'sunshine_duration']);
+  assert.equal(Object.keys(records).at(-1), '2026-12-29');
+  assert.equal(records['2026-12-30'], undefined);
+  assert.deepEqual(records['2026-12-19'].fallback, ['precipitationProbability']);
+  assert.equal(records['2026-12-19'].precipitationProbability, 6);
+  assert.equal(records['2026-12-19'].high, 12);
+  assert.equal(records['2026-12-19'].weatherCode, 2);
+  assert.equal(records['2026-12-19'].snowfall, 0);
+  assert.deepEqual(records['2026-12-22'].fallback.sort(), ['precipitationProbability', 'sunshine']);
+  assert.equal(records['2026-12-22'].high, 12);
+  assert.equal(records['2026-12-22'].sunshine, fixture.forecastSupplement.daily.sunshine_duration[3]);
+  assert.ok(Number.isFinite(records['2026-12-19'].fetchedAt));
+});
+
+test('補完の問い合わせに失敗しても気象庁の日別値を使い、日照だけ欠ける日は天気コードを使える', async () => {
+  const date = '2026-12-19';
+  const records = await fetchForecastDays({ latitude: 35.6812, longitude: 139.7671 }, date, async (url) => {
+    if (new URL(url).searchParams.get('models') === 'best_match') return new Response(null, { status: 503 });
+    return Response.json({ daily: { time: [date], weather_code: [2], precipitation_sum: [0], temperature_2m_max: [12], daylight_duration: [36_000] } });
+  }, 11);
+  assert.equal(records[date].high, 12);
+  assert.equal(records[date].sunshine, null);
+  assert.deepEqual(records[date].fallback, []);
+  assert.equal(forecastWeather(records[date], .4), 'くもり');
 });
 
 test('星空の見込みは時間比の雲量と月明かりで3段階を分け、欠測時は判定しない', () => {
@@ -49,7 +89,7 @@ test('今日の予報を日本時間の1日分だけ取り、降水と降雪水�
     const query = new URL(url).searchParams;
     assert.equal(query.get('forecast_days'), '1');
     assert.equal(query.get('timezone'), 'Asia/Tokyo');
-    assert.match(query.get('daily'), /snowfall_water_equivalent_sum/);
+    if (query.get('models') === 'jma_seamless') assert.match(query.get('daily'), /snowfall_water_equivalent_sum/);
     return Response.json({ daily: { time: ['2026-12-18'], precipitation_sum: [1],
       snowfall_water_equivalent_sum: [0.5], sunshine_duration: [60], daylight_duration: [100] } });
   });

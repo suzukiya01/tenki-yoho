@@ -41,7 +41,11 @@ async function scenario(browser, width, date = baseDate, rainy = false) {
     if (url.origin === new URL(root).origin) return route.continue();
     const respond = (json) => route.fulfill({ json, headers: { 'access-control-allow-origin': '*' } });
     if (url.hostname === 'api.open-meteo.com') {
+      const model = url.searchParams.get('models');
+      if (model === 'best_match') return respond(fixtures.forecastSupplement);
+      assert.equal(model, 'jma_seamless');
       if (url.searchParams.has('past_days')) { calls.recentActual++; return respond(fixtures.recent); }
+      assert.equal(url.searchParams.get('forecast_days'), '11');
       return respond(forecast);
     }
     if (url.hostname === 'archive-api.open-meteo.com') {
@@ -69,6 +73,10 @@ async function checkCalendar(page, calls, width) {
   if (width === 390) assert.deepEqual([calls.air, calls.ensemble], [0, 0]);
   assert.deepEqual(await page.locator('.today-temperatures strong').allTextContents(),
     [fixtures.forecast.daily.temperature_2m_max[0], fixtures.forecast.daily.temperature_2m_min[0]].map((temp) => `${Math.round(temp)}℃`));
+  assert.match(await page.locator('#today-card .forecast-source').textContent(), /気象庁 MSM・GSM（Open-Meteo経由）.*取得/);
+  assert.equal(await page.locator('.today-measures > div').first().locator('.forecast-note').textContent(), '※気象庁モデル以外');
+  assert.equal(await page.locator('[data-date="2026-12-29"] .cell-forecast').count(), 1);
+  assert.equal(await page.locator('[data-date="2026-12-30"] .cell-forecast').count(), 0);
   const temperatures = page.locator('.today-temperatures strong').first();
   assert.equal(await temperatures.evaluate((node) => getComputedStyle(node).fontSize), '28px');
   assert.ok((await temperatures.boundingBox()).y < (width === 390 ? 844 : 800));
@@ -119,7 +127,9 @@ async function checkShooting(page, calls, width) {
   await page.locator('.cell[data-date="2026-12-20"]').click();
   await page.locator('#day-dialog .distant-view').waitFor();
   await page.locator('#day-dialog .forecast-confidence').waitFor();
-  assert.equal(await page.locator('#day-dialog .forecast-confidence').textContent(), '雨の確からしさ：高い（メンバーの90%が雨）');
+  assert.equal(await page.locator('#day-dialog .forecast-confidence span').textContent(), '雨の確からしさ：高い（メンバーの90%が雨）');
+  assert.equal(await page.locator('#day-dialog .forecast-confidence small').textContent(), '確からしさ：米国GFSアンサンブルによる目安');
+  assert.match(await page.locator('#day-dialog .detail-forecast').textContent(), /雨.*100%※気象庁モデル以外/s);
   assert.equal(calls.air, 1);
   assert.equal(calls.ensemble, 1);
   await page.locator('#day-close').click();

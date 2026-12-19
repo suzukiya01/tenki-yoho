@@ -109,7 +109,7 @@ try {
       return route.fulfill({ headers: cors, json: hourly(params) });
     });
     await context.route('https://api.open-meteo.com/**', (route) => {
-      assert.equal(new URL(route.request().url()).searchParams.get('forecast_days'), '15');
+      assert.equal(new URL(route.request().url()).searchParams.get('forecast_days'), '11');
       return route.fulfill({ headers: cors, json: forecast });
     });
     await context.route('https://msearch.gsi.go.jp/**', (route) => route.fulfill({ headers: cors, json: [
@@ -138,9 +138,10 @@ try {
       assert.equal(await page.locator('#chart-title').textContent(), `月別の${name}`);
     }
     await page.getByRole('tab', { name: '晴天率' }).click();
+    assert.equal(await page.locator('[data-date="2026-12-28"] .cell-forecast').count(), 1);
+    assert.equal(await page.locator('[data-date="2026-12-29"] .cell-forecast').count(), 0);
     await page.getByRole('button', { name: '翌月' }).click();
-    assert.equal(await page.locator('[data-date="2027-01-01"] .cell-forecast').count(), 1);
-    assert.equal(await page.locator('[data-date="2027-01-02"] .cell-forecast').count(), 0);
+    assert.equal(await page.locator('[data-date="2027-01-01"] .cell-forecast').count(), 0);
     for (let i = 0; i < 4; i += 1) await page.getByRole('button', { name: '翌月' }).click();
     if (fromArchive) assert.deepEqual(await histogram(page), { ふつう: 18, 晴れやすい: 8, 崩れやすい: 5 });
     const holiday = page.locator('[data-date="2027-05-03"]');
