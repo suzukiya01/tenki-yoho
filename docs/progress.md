@@ -148,3 +148,19 @@
 - 初回の公開コミット `78beebc` のワークフローで、Node.js 24の `npm ci`、テスト30件、ビルド、Pagesデプロイが成功した。[初回の公開ワークフロー](https://github.com/suzukiya01/tenki-yoho/actions/runs/50311517291)
 - 公開サイトで気象データの表示、旧共有リンクからの移動、年月・タブ・期間・平滑化・しきい値の復元、公開URLでのリンクコピーを確認した。マニフェストとアイコンはHTTP 200で取得でき、Service Workerが `/tenki-yoho/` の画面を制御することを確認した。
 - `.gitignore` に参照用原画 `assets/character/chihuahua_original.jpg`、素材の元画像 `assets/character/nb3_sheet_v1.jpeg`、`docs/instructions/` を追加。取得ファイルの `*.download` は既存設定で除外されることを確認した。
+
+## 2026-12-19　タブ操作の視認性と今日の予報
+
+- 修正前の公開URLをiPhone 15相当（Playwright WebKit、390×844・タッチ）で確認。気温・降水率タブの選択と見出しは反応したが、過去データの取得中は数値の変化が見えず、従来の月サマリーも選択指標を強調していなかった。確認時点ではService Workerの制御が付いていなかった。`sw.js`、移行前の外部Workboxランタイム、マニフェストはいずれも公開パスでHTTP 200を返した。以前報告されたスクリプト取得エラーの原因は特定できなかった。
+- 月見出しに選択指標を表示し、月サマリーの先頭にその指標を大きく表示した。カレンダーの旧・新の数値は200msで交差フェードし、動きを減らす設定では即時切り替えにした。カレンダーの上に読み込み・取得失敗・429待機の状態を表示する。
+- ヘッダー直下の「今日」に予報・天文・明日とあさっての予報・過去10年の晴天率を掲載。最高・最低は28pxで、ヘッダーのキャラクターと同じ日照率・降水・降雪判定を使う。星空の見込みは天文薄明後から朝の薄明前までの予報雲量を時間で重み付けし、月の照明割合と月が出ている時間の割合を組み合わせて3段階で表示する。夜間データが75%未満の場合は判定を表示しない。
+- Forecast APIに降水確率、日降水量、日照時間、最大風速、湿度、時間別雲量を指定。日別湿度がないときは揃った24時間の値を平均する。予報キャッシュは3時間。ビルド対象はSafari 15・iOS 15とし、`AbortSignal.timeout` がない環境での代替処理を追加した。
+- 公開パスとscopeを `/tenki-yoho/` に揃えて `sw.js` を明示登録し、Workboxランタイムを内包。新Workerが `skipWaiting` と `clientsClaim` で制御を引き継ぐと、旧Workerの制御下にあったページを1回だけ再読み込みする。ローカルで両ブラウザの自動更新と再読み込み1回を確認した。
+- 初回反映コミット `e6e5b83` のActionsは成功。公開URLから実際の気象APIを呼び出し、WebKit 390pxとChromium 1280pxで気温・雲量・降水率タブ、期間、平滑化、しきい値、前月・翌月、今日の値、Service Worker制御を確認した。Chromiumの404はルートの `/favicon.ico` と特定し、既存のアイコンを明示指定した。[公開ワークフロー](https://github.com/suzukiya01/tenki-yoho/actions/runs/50423451183)
+- 単体テスト32件、型検査、ビルド、段階2〜4のブラウザ検証、読み込み・API失敗の表示を確認。iPhone実機とSafari 15.0〜15.3実ブラウザは未確認。Safari 15.0〜15.3では既存の地図・日詳細・共有のネイティブダイアログに制約がある。
+
+| 公開画面 | WebKit 390px | Chromium 1280px |
+| --- | --- | --- |
+| 1画面目 | [今日](screenshots/fix1-390-today.png) | [今日](screenshots/fix1-1280-today.png) |
+| 気温タブ | [気温](screenshots/fix1-390-temp.png) | [気温](screenshots/fix1-1280-temp.png) |
+| 雲量タブ | [雲量](screenshots/fix1-390-cloud.png) | [雲量](screenshots/fix1-1280-cloud.png) |

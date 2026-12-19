@@ -15,14 +15,38 @@ const fixtures = useFixtures ? await Promise.all(['tokyo-weather-30.download', '
   .map(async (file) => JSON.parse(await readFile(file, 'utf8')))) : [];
 const output = process.env.TENKI_SCREENSHOTS;
 if (output) await mkdir(output, { recursive: true });
-const server = publicUrl ? null : await preview({ preview: { host: '127.0.0.1', port: 4177, strictPort: true } });
+const revisions = new Map();
+const workerScript = publicUrl ? '' : await readFile('dist/sw.js', 'utf8');
+const server = publicUrl ? null : await preview({
+  preview: { host: '127.0.0.1', port: 4177, strictPort: true },
+  plugins: [{
+    name: 'verify-worker-update',
+    configurePreviewServer(previewServer) {
+      previewServer.middlewares.use((request, response, next) => {
+        const revision = revisions.get(request.headers['user-agent']);
+        if (request.url !== '/tenki-yoho/sw.js' || revision === undefined) return next();
+        response.setHeader('Content-Type', 'application/javascript');
+        response.setHeader('Cache-Control', 'no-store');
+        response.end(`${workerScript}\n// Verification revision ${revision}\n`);
+      });
+    },
+  }],
+});
 
 async function capture(page, width, mode) {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
   if (!output) return;
-  // Frame the selected tab, heading and first rows together.
-  if (mode !== 'today') await page.locator('.settings').evaluate((node) => window.scrollTo(0, node.getBoundingClientRect().top + window.scrollY - 8));
-  await page.screenshot({ path: path.join(output, `fix1-${width}-${mode}.png`), animations: 'disabled' });
+  const filename = path.join(output, `fix1-${width}-${mode}.png`);
+  if (mode === 'today') {
+    await page.screenshot({ path: filename, animations: 'disabled' });
+    return;
+  }
+  const clip = await page.evaluate(() => {
+    const top = Math.floor(document.querySelector('.settings').getBoundingClientRect().top + window.scrollY) - 8;
+    const bottom = Math.ceil(document.querySelector('.summary-panel').getBoundingClientRect().bottom + window.scrollY) + 8;
+    return { x: 0, y: top, width: window.innerWidth, height: bottom - top };
+  });
+  await page.screenshot({ path: filename, animations: 'disabled', fullPage: true, clip });
 }
 
 async function exercise(browser, width, height) {
@@ -39,6 +63,8 @@ async function exercise(browser, width, height) {
     page.on('console', (entry) => {
       if (entry.type() === 'warning' || entry.type() === 'error') warnings.push(entry.text());
     });
+    const agent = await page.evaluate(() => navigator.userAgent);
+    if (server) revisions.set(agent, 1);
     if (useFixtures) {
       await page.clock.setFixedTime(new Date(`${fixtures[1].daily.time[0]}T12:00:00+09:00`));
       await context.route('https://archive-api.open-meteo.com/**', (route) => route.fulfill({ json: fixtures[0], headers: { 'access-control-allow-origin': '*' } }));
@@ -51,7 +77,7 @@ async function exercise(browser, width, height) {
       registrations: (await navigator.serviceWorker?.getRegistrations() ?? []).map((reg) => ({ scope: reg.scope, state: reg.active?.state })),
     }));
     console.log(JSON.stringify({ width, worker, warnings, useFixtures }));
-    if (worker.controller || !mobile || process.env.TENKI_STRICT_WORKER === '1') assert.equal(worker.controller, new URL('sw.js', origin).href);
+    if (worker.controller || !publicUrl || !mobile || process.env.TENKI_STRICT_WORKER === '1') assert.equal(worker.controller, new URL('sw.js', origin).href);
     await page.waitForFunction(() => document.querySelector('.today-temperatures strong')?.textContent?.endsWith('℃'), undefined, { timeout: 30_000 });
     await page.waitForFunction(() => document.querySelector('.today-historical strong')?.textContent?.endsWith('%'), undefined, { timeout: 65_000 });
     const today = page.locator('#today-card');
@@ -101,7 +127,43 @@ async function exercise(browser, width, height) {
     await tap('#tab-temp');
     assert.equal(await page.locator('.previous-reading').count(), 0);
     assert.deepEqual(errors, []);
+    if (server) {
+      let reloads = 0;
+      page.on('framenavigated', (frame) => { if (frame === page.mainFrame()) reloads += 1; });
+      const reload = page.waitForEvent('load');
+      revisions.set(agent, 2);
+      await page.evaluate(async () => {
+        const registration = await navigator.serviceWorker.ready;
+        await registration.update();
+      }).catch((error) => {
+        if (!/Execution context was destroyed/.test(error.message)) throw error;
+      });
+      await reload;
+      await page.waitForFunction(() => Boolean(navigator.serviceWorker?.controller));
+      assert.equal(reloads, 1);
+      console.log(JSON.stringify({ width, workerUpdate: 'OK', reloads }));
+    }
     console.log(JSON.stringify({ width, status: 'OK', condition: heroCondition, warnings }));
+  } finally {
+    await context.close();
+  }
+}
+
+async function checkDataStatus(browser) {
+  const context = await browser.newContext({ serviceWorkers: 'block' });
+  try {
+    const page = await context.newPage();
+    const archive = page.route('https://archive-api.open-meteo.com/**', async (route) => {
+      await page.getByText('データを読み込んでいます', { exact: true }).waitFor();
+      await page.locator('#tab-temp').click();
+      assert.match(await page.locator('#month-title').textContent(), /・気温$/);
+      await route.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' } });
+    });
+    await archive;
+    await page.route('https://api.open-meteo.com/**', (route) => route.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' } }));
+    await page.goto(origin, { waitUntil: 'domcontentloaded' });
+    await page.getByText('データを取得できませんでした。再読み込みしてください', { exact: true }).waitFor();
+    console.log(JSON.stringify({ dataStatus: 'loading and error OK' }));
   } finally {
     await context.close();
   }
@@ -113,7 +175,10 @@ try {
     [chromium, { executablePath: process.env.TENKI_CHROMIUM ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe' }, 1280, 960],
   ].map(async ([engine, launch, width, height]) => {
     const browser = await engine.launch(launch);
-    try { await exercise(browser, width, height); }
+    try {
+      await exercise(browser, width, height);
+      if (server && width === 390) await checkDataStatus(browser);
+    }
     finally { await browser.close(); }
   }));
   const failures = results.filter((entry) => entry.status === 'rejected');
