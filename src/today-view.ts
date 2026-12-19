@@ -1,0 +1,66 @@
+import { dailyAstronomy, moonIllumination, nightAstronomy, tokyoTime } from './astronomy.ts';
+import type { TimeWindow } from './astronomy.ts';
+import type { noonMoon } from './character/character.ts';
+import { addDays, weekday } from './dates.ts';
+import { japaneseHolidays } from './holidays.ts';
+import type { Place } from './places.ts';
+import { skyOutlook } from './sky-outlook.ts';
+import type { WeatherRating } from './statistics.ts';
+import { element, renderIcons } from './ui.ts';
+import { forecastWeather } from './weather-data.ts';
+import type { CalendarForecast, ForecastWeather } from './weather-data.ts';
+
+const icons = { 晴れ: 'sun', くもり: 'cloud', 雨: 'cloud-rain', 雪: 'snowflake' } as const;
+type Today = {
+  date: string; place: Place; elevation: number; forecasts: Readonly<Record<string, CalendarForecast>>; pending: boolean; threshold: number;
+  moon: ReturnType<typeof noonMoon>; stats?: { sunnyRate: number | null; rating: WeatherRating | null };
+};
+
+function format(value: number | null | undefined, unit: string, digits = 0) {
+  return value == null ? '—' : `${value.toFixed(digits)}${unit}`;
+}
+
+function weatherIcon(weather: ForecastWeather | null) {
+  return weather ? `<i data-lucide="${icons[weather]}"></i>` : '';
+}
+
+function periodText(window: TimeWindow | null) {
+  return window ? `${tokyoTime(window.start)}〜${tokyoTime(window.end)}` : '—';
+}
+
+let lastAstronomy: { key: string; value: ReturnType<typeof dailyAstronomy>; night: ReturnType<typeof nightAstronomy> } | undefined;
+
+export function renderToday({ date, place, elevation, forecasts, pending, threshold, moon, stats }: Today) {
+  const [year, month, day] = date.split('-').map(Number);
+  const holiday = year >= 2016 && year <= 2099 ? japaneseHolidays(year).find((item) => item.date === date)?.name : undefined;
+  const forecast = forecasts[date];
+  const weather = forecast ? forecastWeather(forecast, threshold) : null;
+  const key = `${date}:${place.latitude}:${place.longitude}:${elevation}`;
+  if (lastAstronomy?.key !== key) lastAstronomy = { key, value: dailyAstronomy(date, place, elevation), night: nightAstronomy(date, place, elevation) };
+  const { value: astro, night } = lastAstronomy;
+  const outlook = night.window && forecast?.nightCloud?.length ? skyOutlook(night.window, night.moonless,
+    moonIllumination((night.window.start + night.window.end) / 2), forecast.nightCloud) : null;
+  const time = (label: string) => {
+    const event = astro.directions.find((entry) => entry.label === label);
+    return event ? tokyoTime(event.time) : '—';
+  };
+  const note = stats?.sunnyRate != null ? format(stats.sunnyRate * 100, '%', 1) : '—';
+  const status = pending ? '予報を読み込んでいます' : '予報を取得できませんでした';
+  const node = element('today-card');
+  node.innerHTML = `<div class="today-heading"><h2 id="today-title">今日 <time datetime="${date}">${month}月${day}日（${'日月火水木金土'[weekday(date)]}）</time></h2><p class="today-place"></p></div>
+    <div class="today-layout"><div class="today-main">
+      <div class="today-forecast"><span class="today-label">予報</span><span class="today-condition">${weatherIcon(weather)}${weather ?? status}</span><div class="today-temperatures"><span><small>最高</small> <strong>${format(forecast?.high, '℃')}</strong></span><span><small>最低</small> <strong>${format(forecast?.low, '℃')}</strong></span></div></div>
+      <dl class="today-measures"><div><dt>最大降水確率</dt><dd>${format(forecast?.precipitationProbability, '%')}</dd></div><div><dt>降水量</dt><dd>${format(forecast?.precipitation, 'mm', 1)}</dd></div><div><dt>日照時間</dt><dd>${format(forecast ? forecast.sunshine / 3600 : null, '時間', 1)}</dd></div><div><dt>最大風速</dt><dd>${format(forecast?.windSpeed, 'km/h', 1)}</dd></div><div><dt>平均湿度</dt><dd>${format(forecast?.humidity, '%')}</dd></div></dl>
+      <dl class="today-astro"><div><dt>日の出／日の入り</dt><dd>${time('日の出')}／${time('日の入り')}</dd></div><div><dt>ゴールデンアワー</dt><dd>朝 ${periodText(astro.golden[0])}<br>夕 ${periodText(astro.golden[1])}</dd></div><div><dt>ブルーアワー</dt><dd>朝 ${periodText(astro.blue[0])}<br>夕 ${periodText(astro.blue[1])}</dd></div></dl>
+      <dl class="today-astro today-night"><div><dt>月齢</dt><dd>${moon ? `${moon.age.toFixed(1)} ${moon.name}（${moon.reading}）` : '—'}</dd></div><div><dt>月の出／月の入り</dt><dd>${time('月の出')}／${time('月の入り')}</dd></div><div><dt>今夜の星空の見込み</dt><dd>${outlook ? `<strong>${outlook.label}</strong><br><small>夜間平均雲量 ${format(outlook.cloud, '%')}</small>` : '—'}</dd></div></dl>
+    </div><aside class="today-aside" aria-label="明日・あさってと過去の統計">
+      <div class="today-next">${[1, 2].map((offset) => {
+        const record = forecasts[addDays(date, offset)];
+        const condition = record ? forecastWeather(record, threshold) : null;
+        return `<div class="today-next-item"><span>${offset === 1 ? '明日' : 'あさって'}</span><strong>${weatherIcon(condition)}${condition ?? '—'}</strong><span>${format(record?.high, '℃')}／${format(record?.low, '℃')}</span><small>降水 ${format(record?.precipitationProbability, '%')}</small></div>`;
+      }).join('')}</div>
+      <div class="today-historical"><span class="today-label">過去の統計</span><span>この日の晴天率（10年）</span><strong>${note}</strong><span>${stats?.rating ?? '—'}</span></div>
+    </aside></div>`;
+  node.querySelector('.today-place')!.textContent = holiday ? `${place.name} · ${holiday}` : place.name;
+  renderIcons(node);
+}

@@ -26,7 +26,8 @@ export function daysInMonth(year: number, month: number): number {
 }
 
 export function todayInTokyo(now = new Date()): string {
-  return tokyoDate.format(now);
+  const parts = tokyoDate.formatToParts(now);
+  return ['year', 'month', 'day'].map((key) => parts.find((part) => part.type === key)?.value).join('-');
 }
 
 export type HistoryPeriod = 5 | 10 | 20 | 30;

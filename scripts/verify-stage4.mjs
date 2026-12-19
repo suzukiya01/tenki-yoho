@@ -112,7 +112,7 @@ try {
     await page.goto(url);
     await page.locator('.paired-summary').waitFor();
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
-    assert.equal(await page.locator('#month-title').textContent(), '2027年6月');
+    assert.equal(await page.locator('#month-title').textContent(), '2027年6月・晴天率');
     assert.equal(await page.locator('#compare-first option:checked').textContent(), '東京駅');
     assert.equal(await page.locator('#compare-second option:checked').textContent(), '京都市東山区');
     assert.match(await page.locator('.paired-summary section').nth(0).textContent(), /晴天率49\.3%降水率47\.3%/);

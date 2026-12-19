@@ -94,6 +94,34 @@ a { color: inherit; text-underline-offset: 3px; }
 
 .main-content { display: grid; gap: 16px; padding-block: 24px 16px; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; min-width: 0; }
+.today-card { padding: 16px 24px; }
+.today-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-bottom: 8px; }
+.today-place { color: var(--muted); overflow-wrap: anywhere; }
+.today-layout { display: grid; grid-template-columns: minmax(0, 1fr) 246px; gap: 16px; }
+.today-forecast, .today-temperatures, .today-condition, .today-next-item strong { display: flex; align-items: center; gap: 8px; }
+.today-forecast { flex-wrap: wrap; gap: 4px 12px; color: var(--strong); font-weight: 700; }
+.today-label { align-self: center; padding: 1px 8px; border-radius: 16px; background: var(--action); color: var(--on-action); font-size: 12px; font-weight: 700; }
+.today-condition { font-size: 16px; }
+.today-condition svg { width: 22px; height: 22px; color: var(--action); }
+.today-temperatures { gap: 12px; }
+.today-temperatures span { white-space: nowrap; }
+.today-temperatures strong { font-size: 28px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.today-temperatures span:first-child strong { color: var(--chart-high); }
+.today-temperatures span:last-child strong { color: var(--chart-low); }
+.today-measures, .today-astro { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); margin-top: 8px; }
+.today-astro { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 0; padding-bottom: 6px; }
+.today-night { padding-bottom: 0; }
+.today-main dt, .today-main small, .today-aside small { color: var(--muted); font-size: 12px; }
+.today-main dd { color: var(--strong); font-variant-numeric: tabular-nums; }
+.today-measures dd { font-weight: 700; }
+.today-aside { display: grid; align-content: start; gap: 8px; }
+.today-next { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.today-next-item, .today-historical { display: grid; align-content: start; padding: 8px 10px; border-radius: 8px; background: var(--soft); }
+.today-next-item strong { gap: 4px; }
+.today-historical { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 2px 8px; background: var(--surface); border: 1px dashed var(--line); }
+.today-historical span:nth-child(2) { grid-column: 1 / -1; color: var(--muted); font-size: 12px; }
+.today-historical .today-label { justify-self: start; background: var(--soft); color: var(--strong); }
+.today-historical strong { font-size: 20px; }
 .location, .calendar-panel, .summary-panel, .chart-panel { padding: 16px 24px; }
 .location-heading, .calendar-heading { display: flex; gap: 12px; justify-content: space-between; align-items: center; }
 .location-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
@@ -232,6 +260,7 @@ input::placeholder { color: var(--muted); opacity: 1; }
 #map-canvas .leaflet-control-attribution a { color: var(--action); }
 .main-value { font-size: 20px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; margin-top: 4px; }
 .sub-value { font-size: 12px; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; margin-top: 4px; }
+.cell .previous-reading { position: absolute; inset-inline: 0; margin: 0; pointer-events: none; }
 .rating { font-size: 12px; color: var(--cell-ink, var(--ink)); line-height: 1.2; margin-top: 4px; }
 .rating .rating-sign { display: none; }
 .cell.skeleton :is(.main-value, .sub-value) { background: var(--line); color: transparent; border-radius: 4px; animation: pulse 1s ease-in-out infinite alternate; min-width: 24px; }
@@ -251,6 +280,7 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .summary-metrics dt { font-size: 12px; color: var(--muted); }
 .summary-metrics dd { font-size: 20px; font-weight: 700; color: var(--strong); }
 .summary-metrics .active dt { color: var(--strong); font-weight: 700; }
+.summary-metrics .active dd { font-size: 28px; line-height: 1.2; }
 .top-days { border-top: 1px solid var(--line); padding-top: 12px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .top-days h3 { margin-bottom: 4px; }
 .top-days ol { padding-inline-start: 24px; }
@@ -308,6 +338,16 @@ dialog::backdrop { background: rgb(20 29 46 / 65%); }
 [data-level="5"] { --shade: 39%; }
 [data-level="6"] { --shade: 45%; }
 :is([data-mode="cloud"], [data-mode="wind"], [data-mode="humidity"], [data-mode="snow"])[data-level] { --cell-tone: color-mix(in srgb, var(--metric-shade) var(--shade, 0%), var(--surface)); }
+@supports not (color: color-mix(in srgb, white, black)) {
+  :is([data-mode="cloud"], [data-mode="wind"], [data-mode="humidity"], [data-mode="snow"])[data-level] {
+    --cell-tone: linear-gradient(var(--surface), var(--surface)) padding-box;
+  }
+  :is([data-mode="cloud"], [data-mode="wind"], [data-mode="humidity"], [data-mode="snow"])[data-level]:not([data-level=""]) {
+    --cell-tone: linear-gradient(var(--fallback-tint), var(--fallback-tint)), var(--surface);
+    --fallback-tint: rgb(92 132 183 / var(--shade));
+  }
+  [data-level=""], [data-level="0"] { --shade: 9%; }
+}
 .low-bar { --bar-color: var(--chart-low); }
 [data-mode="sunny"][data-level="0"] { --cell-tone: #f9f3e9; }
 [data-mode="sunny"][data-level="1"] { --cell-tone: #fbecd7; }
@@ -375,6 +415,10 @@ dialog::backdrop { background: rgb(20 29 46 / 65%); }
   .moonlight { left: 4px; }
   .bubble { font-size: 14px; padding: 8px 12px; }
   .main-content { padding-top: 12px; gap: 12px; }
+  .today-card { padding: 12px; }
+  .today-layout { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .today-measures { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .today-astro dd { font-size: 12px; }
   #metrics-panel { gap: 12px; }
   .location, .settings-body, .summary-panel, .chart-panel { padding: 12px; }
   .location-heading { align-items: flex-start; flex-direction: column; gap: 8px; }
@@ -388,7 +432,7 @@ dialog::backdrop { background: rgb(20 29 46 / 65%); }
   .threshold input { flex: 1; }
   .calendar-panel { padding: 12px 4px; }
   .calendar-heading, .calendar-legend, #data-status, #retry { margin-inline: 4px; }
-  .calendar-heading { gap: 4px; }
+  .calendar-heading { gap: 8px; flex-wrap: wrap; }
   .calendar-heading h2 { font-size: 20px; }
   .week-head, .calendar-days { gap: 2px; }
   .cell { min-height: 64px; padding: 2px 1px; border-radius: 4px; }
@@ -410,6 +454,7 @@ dialog::backdrop { background: rgb(20 29 46 / 65%); }
   .sub-unit { display: none; }
   .calendar-legend { gap: 4px 8px; }
   .summary-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .paired-summary .summary-metrics .active dd { font-size: 20px; }
   .chart-bars { grid-template-columns: repeat(6, minmax(0, 1fr)); row-gap: 8px; }
   .paired-values span { font-size: 12px; letter-spacing: -.06em; padding: 4px 0; overflow-wrap: anywhere; }
   .paired-summary .top-days { grid-template-columns: 1fr; }
@@ -450,7 +495,7 @@ dialog::backdrop { background: rgb(20 29 46 / 65%); }
   .tail { left: calc(16px + var(--dog-height) * .35); }
   .moonlight { width: 42px; left: 10px; bottom: 2px; background: #e8e8e8; }
   .bubble { padding: 4px 8px; font-size: 12px; border: 1px solid #aaa; color: #111; background: #fff; }
-  .bubble::before, .today-weather, .hero-moon, .moon-label, .offline-status, .location, .settings, .chart-panel,
+  .bubble::before, .today-weather, .hero-moon, .moon-label, .offline-status, .today-card, .location, .settings, .chart-panel,
   .calendar-tools, .month-controls, #data-status, #retry, .toast, dialog, .top-days, .summary-note { display: none !important; }
   .main-content, #metrics-panel { display: block; padding: 0; }
   .panel { margin-top: 4px; padding: 4px 0; border: 0; border-radius: 0; }
@@ -481,7 +526,7 @@ dialog::backdrop { background: rgb(20 29 46 / 65%); }
   .calendar-legend { margin: 4px 0 0; gap: 2px 8px; color: #111; }
   .scale-bar i { background: color-mix(in srgb, #777 var(--shade, 0%), #fff); }
   .summary-metrics, .paired-summary .summary-metrics { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-bottom: 0; }
-  .summary-metrics dd { font-size: 14px; }
+  .summary-metrics dd, .summary-metrics .active dd { font-size: 14px; }
   .summary-note { margin-top: 0; }
   .footer { padding: 4px 0 0; color: #111; border-top: 1px solid #aaa; }
   .footer p + p { margin-top: 0; }

@@ -1,4 +1,4 @@
-import { Body, Equator, Horizon, MoonPhase, Observer, SearchAltitude, SearchMoonPhase, SearchRiseSet } from 'astronomy-engine';
+import { Body, Equator, Horizon, Illumination, MoonPhase, Observer, SearchAltitude, SearchMoonPhase, SearchRiseSet } from 'astronomy-engine';
 import { addDays } from './dates.ts';
 import type { Coordinates } from './open-meteo.ts';
 
@@ -66,23 +66,32 @@ export function dailyAstronomy(date: string, point: Coordinates, elevation = 0) 
   };
 }
 
-export function moonlessNight(date: string, point: Coordinates, elevation = 0): TimeWindow[] {
+export function nightAstronomy(date: string, point: Coordinates, elevation = 0): { window: TimeWindow | null; moonless: TimeWindow[] } {
   const observer = new Observer(point.latitude, point.longitude, elevation);
   const evening = new Date(`${date}T12:00:00+09:00`);
   const tomorrow = new Date(`${addDays(date, 1)}T00:00:00+09:00`);
   const dusk = SearchAltitude(Body.Sun, observer, -1, evening, .5, -18)?.date.getTime();
   const dawn = SearchAltitude(Body.Sun, observer, 1, tomorrow, .5, -18)?.date.getTime();
-  if (!dusk || !dawn || dawn <= dusk) return [];
+  if (!dusk || !dawn || dawn <= dusk) return { window: null, moonless: [] };
   const events = [dusk, dawn];
   for (const direction of [-1, 1]) {
     const event = SearchRiseSet(Body.Moon, observer, direction, new Date(dusk), (dawn - dusk) / (24 * hour));
     if (event && +event.date > dusk && +event.date < dawn) events.push(+event.date);
   }
   events.sort((a, b) => a - b);
-  return events.slice(1).flatMap((end, i) => {
+  const moonless = events.slice(1).flatMap((end, i) => {
     const start = events[i];
     return horizontal(Body.Moon, (start + end) / 2, observer).altitude < 0 ? [{ start, end }] : [];
   });
+  return { window: { start: dusk, end: dawn }, moonless };
+}
+
+export function moonlessNight(date: string, point: Coordinates, elevation = 0): TimeWindow[] {
+  return nightAstronomy(date, point, elevation).moonless;
+}
+
+export function moonIllumination(instant: number) {
+  return Illumination(Body.Moon, new Date(instant)).phase_fraction;
 }
 
 export function bearingEndpoint(point: Coordinates, bearing: number, kilometers: number): [number, number] {

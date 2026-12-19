@@ -1,5 +1,5 @@
 import './style.css';
-import { registerSW } from 'virtual:pwa-register';
+import { registerAppWorker } from './pwa.ts';
 import { moonlessNight, moonSvg } from './astronomy.ts';
 import { openDayDetail } from './day-detail.ts';
 import { historicalNightCloud } from './hourly.ts';
@@ -14,6 +14,7 @@ import type { Place, SavedPlace } from './places.ts';
 import { calendarMonth, indexDailyWeather, sampleDateKeys } from './statistics.ts';
 import { readLocal, writeLocal } from './storage.ts';
 import { readSharedView, sharedLink } from './share.ts';
+import { renderToday } from './today-view.ts';
 import { element, renderIcons, textStatus, toast } from './ui.ts';
 import { fetchWithLimit, forecastWeather, gridKey, loadArchive, loadForecast, loadHourlyMonth } from './weather-data.ts';
 import type { Archive, CalendarForecast } from './weather-data.ts';
@@ -111,8 +112,8 @@ function renderWeatherStatus() {
   const waiting = waits.archive.has(key) || waits.forecast.has(key);
   node.dataset.error = String(!waiting && archiveState === 'error');
   textStatus(node, waiting ? 'データ取得の上限に達したため少し待っています'
-    : archiveState === 'loading' ? '過去の気象データを取得しています。'
-      : archiveState === 'error' ? (navigator.onLine ? '過去の気象データを取得できませんでした。しばらくしてもう一度お試しください。' : 'この地点の保存済みの気象データはありません。') : '');
+    : archiveState === 'loading' ? 'データを読み込んでいます'
+      : archiveState === 'error' ? (navigator.onLine ? 'データを取得できませんでした。再読み込みしてください' : 'この地点の保存済みの気象データはありません。') : '');
   element('retry').hidden = waiting || archiveState !== 'error';
 }
 
@@ -125,10 +126,18 @@ function renderLocation() {
 function renderMetrics() {
   const { firstYear, lastYear } = displayedYears();
   const primary = compared?.[0].index ?? index;
+  const yearForToday = Number(today.slice(0, 4));
+  const monthForToday = Number(today.slice(5, 7));
+  const dayForToday = Number(today.slice(8));
+  const todayEnd = compared?.[0].archive.lastYear ?? archive?.lastYear ?? lastYear;
+  const options = weatherOptions();
+  const dayStat = primary.size ? calendarMonth(primary, {firstYear: todayEnd - 9, lastYear: todayEnd}, yearForToday, monthForToday, options).days[dayForToday - 1] : undefined;
+  renderToday({ date: today, place, elevation: archive?.elevation ?? 0, forecasts, pending: forecastPending,
+    threshold: options.sunshineThreshold, moon, stats: dayStat });
   const selection = updateFilter(primary, { firstYear, lastYear });
   updateNights({ firstYear, lastYear }, primary.size > 0);
   renderCalendar(primary, {
-    year, month, metric, today, firstYear, lastYear, ...weatherOptions(), loading: !compared && archiveState === 'loading',
+    year, month, metric, today, firstYear, lastYear, ...options, loading: !compared && archiveState === 'loading',
     comparison: compared?.[1].index, forecast: compared?.[0].forecasts ?? forecasts, secondForecast: compared?.[1].forecasts,
     filtered: selection, stars: nightDates,
   }, compared && [compared[0].place.name, compared[1].place.name]);
@@ -290,6 +299,7 @@ function setPlace(value: Place, suggestedName = value.name) {
   else {
     renderLocation();
     renderCharacter();
+    renderMetrics();
   }
 }
 
@@ -575,7 +585,7 @@ element('monthly-chart').addEventListener('click', (event) => {
   const heading = element('month-title');
   heading.tabIndex = -1;
   heading.focus({ preventScroll: true });
-  heading.scrollIntoView({ behavior: 'instant', block: 'center' });
+  heading.scrollIntoView({ behavior: 'auto', block: 'center' });
 });
 
 element<HTMLSelectElement>('period').addEventListener('change', (event) => {
@@ -622,7 +632,7 @@ setInterval(updateToday, 60_000);
 renderIcons();
 renderRule();
 if (shared) setMetric(shared.metric);
-registerSW();
+registerAppWorker();
 
 function renderConnectivity() { element('offline-status').hidden = navigator.onLine; }
 window.addEventListener('offline', renderConnectivity);

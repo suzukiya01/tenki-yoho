@@ -14,6 +14,7 @@ const ranges = { sunny: [10, 85], rain: [0, 70], temp: [-5, 30], cloud: [0, 100]
 const signs = { 晴れやすい: '◎', ふつう: '○', 崩れやすい: '▽' } as const;
 const allLevels = [0, 1, 2, 3, 4, 5, 6];
 const numericPart = (value: string) => value.replace(/[℃%]$/, '');
+const otherSummaryLabels = { cloud: '平均雲量', wind: '平均風速', humidity: '平均湿度', snow: '降雪率' } as const;
 
 type Month = ReturnType<typeof calendarMonth>;
 type Monthly = ReturnType<typeof monthlySummaries>;
@@ -116,7 +117,8 @@ function summaryContents(data: Month, settings: Settings) {
     ['晴天率', detailedRate(summary.sunnyRate), 'sunny'], ['降水率', detailedRate(summary.rainRate), 'rain'],
     ['平均最高', format(summary.high, '℃'), 'temp'], ['平均最低', format(summary.low, '℃'), 'temp'],
   ];
-  if (['cloud', 'wind', 'humidity', 'snow'].includes(metric)) stats.unshift([metricNames[metric], `${metricValue(metric, summary[metrics[metric]])}${metric === 'wind' && summary.windSpeed !== null ? ' km/h' : ''}`, metric]);
+  if (metric in otherSummaryLabels) stats.unshift([otherSummaryLabels[metric as keyof typeof otherSummaryLabels], `${metricValue(metric, summary[metrics[metric]])}${metric === 'wind' && summary.windSpeed !== null ? ' km/h' : ''}`, metric]);
+  stats.sort((a, b) => Number(b[2] === metric) - Number(a[2] === metric));
   return `<dl class="summary-metrics">${stats.map(([label, value, key]) => `<div${metric === key ? ' class="active"' : ''}><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
     <div class="top-days"><div><h3>晴れやすい日TOP3</h3>${daysList(data.sunnyTop, 'sunnyRate', summary.sampleCount ? 'はっきり晴れやすい日はありません' : '集計データなし')}</div>
     <div><h3>雨になりやすい日TOP3</h3>${daysList(data.rainTop, 'rainRate', summary.sampleCount ? 'はっきり雨になりやすい日はありません' : '集計データなし')}</div></div>
@@ -143,18 +145,52 @@ function renderChart(data: Monthly, { month, metric }: Settings) {
 }
 
 let previousMonthKey = '';
+let previousMetric: Metric | undefined;
+
+const readingSelector = '.main-value, .paired-values, .sub-value';
+
+function previousReadings(grid: HTMLElement) {
+  const readings = new Map<string, HTMLElement[]>();
+  for (const cell of grid.querySelectorAll<HTMLElement>('.cell[data-date]')) {
+    const ghosts = Array.from(cell.querySelectorAll<HTMLElement>(readingSelector), (node) => {
+      const ghost = node.cloneNode(true) as HTMLElement;
+      ghost.classList.add('previous-reading');
+      ghost.style.top = `${node.offsetTop}px`;
+      ghost.setAttribute('aria-hidden', 'true');
+      return ghost;
+    });
+    readings.set(cell.dataset.date!, ghosts);
+  }
+  return readings;
+}
+
+function crossFade(grid: HTMLElement, previous: ReadonlyMap<string, HTMLElement[]>) {
+  const animation = { duration: 200, easing: 'cubic-bezier(.2,0,0,1)' };
+  for (const cell of grid.querySelectorAll<HTMLElement>('.cell[data-date]')) {
+    for (const node of cell.querySelectorAll(readingSelector)) node.animate([{ opacity: 0 }, { opacity: 1 }], animation);
+    for (const ghost of previous.get(cell.dataset.date!) ?? []) {
+      cell.append(ghost);
+      ghost.animate([{ opacity: 1 }, { opacity: 0 }], animation).onfinish = () => ghost.remove();
+    }
+  }
+}
 
 export function renderCalendar(index: DailyIndex, settings: Settings, labels?: [string, string]) {
   const { year, month, metric, sunshineThreshold } = settings;
   const years = { firstYear: settings.firstYear, lastYear: settings.lastYear };
   const data = calendarMonth(index, years, year, month, settings);
   const comparison = settings.comparison && calendarMonth(settings.comparison, years, year, month, settings);
-  element('month-title').textContent = `${year}年${month}月`;
+  element('month-title').textContent = `${year}年${month}月・${metricNames[metric]}`;
   element<HTMLButtonElement>('prev-month').disabled = year === 2016 && month === 1;
   element<HTMLButtonElement>('next-month').disabled = year === 2099 && month === 12;
   const grid = element('calendar-days');
+  const metricChange = previousMetric !== undefined && previousMetric !== metric;
+  const animate = metricChange && !settings.loading && typeof Element.prototype.animate === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const previous = animate ? previousReadings(grid) : undefined;
   grid.dataset.loading = String(settings.loading);
   renderDays(index, data, comparison, settings);
+  if (metricChange) grid.classList.remove('data-values');
+  if (previous) crossFade(grid, previous);
   renderLegend(metric);
   const summary = element('month-summary');
   element('summary-title').textContent = `${month}月のサマリー`;
@@ -171,9 +207,10 @@ export function renderCalendar(index: DailyIndex, settings: Settings, labels?: [
   element<HTMLButtonElement>('tab-snow').classList.toggle('quiet-tab', !data.summary.snowfallRate && !comparison?.summary.snowfallRate);
   renderChart(monthlySummaries(index, years, sunshineThreshold), settings);
   const key = `${year}:${month}:${metric}:${settings.loading}:${settings.firstYear}:${settings.smoothing}:${sunshineThreshold}`;
-  if (key !== previousMonthKey && !settings.loading) {
+  if (key !== previousMonthKey && !settings.loading && !metricChange) {
     grid.classList.remove('data-values');
     requestAnimationFrame(() => grid.classList.add('data-values'));
   }
   previousMonthKey = key;
+  previousMetric = metric;
 }

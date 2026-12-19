@@ -5,9 +5,11 @@ const base = '/tenki-yoho/';
 
 export default defineConfig({
   base,
+  build: { target: ['safari15', 'ios15'] },
   plugins: [VitePWA({
     scope: base,
     registerType: 'autoUpdate',
+    injectRegister: false,
     includeAssets: ['apple-touch-icon.png'],
     manifest: {
       name: '天気図を見ない天気予報', short_name: '天気図なし予報', lang: 'ja',
@@ -21,7 +23,11 @@ export default defineConfig({
     },
     workbox: {
       globPatterns: ['**/*.{js,css,html,png,svg,json,webmanifest}'],
-      navigateFallback: 'index.html',
+      navigateFallback: `${base}index.html`,
+      skipWaiting: true,
+      clientsClaim: true,
+      cleanupOutdatedCaches: true,
+      inlineWorkboxRuntime: true,
     },
   })],
   server: {

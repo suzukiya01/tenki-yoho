@@ -8,7 +8,7 @@ export const TOKYO_STATION: Place = { name: '東京駅', latitude: 35.6812, long
 async function get(url: string, params: Record<string, string>) {
   const address = new URL(url);
   for (const [key, value] of Object.entries(params)) address.searchParams.set(key, value);
-  const response = await fetch(address, { signal: AbortSignal.timeout(10_000), referrerPolicy: 'strict-origin-when-cross-origin' });
+  const response = await fetchWithTimeout(address, { referrerPolicy: 'strict-origin-when-cross-origin' }, 10_000);
   if (!response.ok) throw new Error('住所サービスに接続できませんでした。');
   return response;
 }
@@ -23,7 +23,7 @@ function place(name: unknown, latitude: unknown, longitude: unknown): Place[] {
 }
 
 async function nominatim(query: string): Promise<Place[]> {
-  const config = await fetch(`${import.meta.env.BASE_URL}geocoding.json`, { signal: AbortSignal.timeout(10_000) });
+  const config = await fetchWithTimeout(`${import.meta.env.BASE_URL}geocoding.json`, {}, 10_000);
   if (!config.ok) throw new Error('住所検索の設定を読み込めませんでした。');
   const { nominatimSearchUrl } = await config.json();
   if (!nominatimSearchUrl) return [];
@@ -101,3 +101,4 @@ export function currentCoordinates(): Promise<Coordinates> {
       }[code] ?? '現在地を取得できませんでした。')), { timeout: 12_000, maximumAge: 60_000 });
   });
 }
+import { fetchWithTimeout } from './network.ts';
