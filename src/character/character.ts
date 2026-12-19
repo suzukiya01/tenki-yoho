@@ -1,7 +1,8 @@
 import { SearchMoonPhase } from 'astronomy-engine';
 import { moonAgeName } from '../moon.ts';
 import type { ForecastWeather } from '../weather-data.ts';
-import { lines } from './lines.ts';
+import { eventLines, lines } from './lines.ts';
+import { characterEvent } from './events.ts';
 
 type Condition = keyof typeof lines;
 const pictures = {
@@ -26,9 +27,10 @@ export function characterCondition(weather: ForecastWeather | null, moonAge: num
 export function characterState(date: string, weather: ForecastWeather | null, moonAge: number | undefined, taps = 0) {
   const condition = characterCondition(weather, moonAge);
   const [stand, tail] = pictures[condition];
-  if (condition === 'unknown') return { condition, stand, tail, line: '空のご機嫌がわからない。…まあ、どうでもいい' };
-  const options = lines[condition];
+  const event = characterEvent(date);
+  if (!event && condition === 'unknown') return { condition, stand, tail, line: '空のご機嫌がわからない。…まあ、どうでもいい' };
+  const options = event ? eventLines[event][weather === '雨' || weather === '雪' ? 1 : 0] : lines[condition as Condition];
   let hash = 2166136261;
-  for (const letter of `${date}:${condition}`) hash = Math.imul(hash ^ letter.charCodeAt(0), 16777619);
-  return { condition, stand, tail, line: options[((hash >>> 0) + taps) % options.length] };
+  for (const letter of `${date}:${condition}${event ?? ''}`) hash = Math.imul(hash ^ letter.charCodeAt(0), 16777619);
+  return { condition, stand, tail, event, line: options[((hash >>> 0) + taps) % options.length] };
 }

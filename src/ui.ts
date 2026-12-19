@@ -1,10 +1,10 @@
 import {
-  Bookmark, ChevronLeft, ChevronRight, Cloud, CloudRain, createIcons, Droplet, Info, LocateFixed, Map,
+  Bookmark, Camera, ChevronLeft, ChevronRight, Cloud, CloudRain, createIcons, Droplet, Info, LocateFixed, Map,
   MapPin, Moon, Search, Snowflake, Star, Sun, Thermometer, Waves, Wind, X,
 } from 'lucide';
 
 const icons = {
-  Bookmark, ChevronLeft, ChevronRight, Cloud, CloudRain, Droplet, Info, LocateFixed, Map, MapPin,
+  Bookmark, Camera, ChevronLeft, ChevronRight, Cloud, CloudRain, Droplet, Info, LocateFixed, Map, MapPin,
   Moon, Search, Snowflake, Star, Sun, Thermometer, Waves, Wind, X,
 };
 

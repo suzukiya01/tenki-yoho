@@ -133,6 +133,23 @@ a { color: inherit; text-underline-offset: 3px; }
 .today-historical span:nth-child(2) { grid-column: 1 / -1; color: var(--muted); font-size: 12px; }
 .today-historical .today-label { justify-self: start; background: var(--soft); color: var(--strong); }
 .today-historical strong { font-size: 20px; }
+.shooting-today, .record-menu { margin-top: 12px; border-top: 1px solid var(--line); }
+.shooting-today summary, .record-menu summary { min-height: 44px; padding: 11px 0; cursor: pointer; font-weight: 700; color: var(--strong); }
+.shooting-content, .shooting-detail { color: var(--strong); }
+.shooting-content > p, .shooting-detail > p, .meteor-detail { margin-top: 4px; }
+.meteor-detail { padding: 6px 0; }
+.meteor-detail h4 { font-size: 14px; margin: 0; }
+.meteor-detail p.muted { font-size: 12px; }
+.forecast-confidence { display: grid; gap: 2px; }
+.record-menu p { font-size: 12px; }
+.record-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.photo-record form { display: grid; gap: 8px; }
+.photo-record form button { justify-self: start; }
+.photo-fields { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; }
+.photo-fields label { display: flex; align-items: center; gap: 6px; min-height: 44px; }
+.photo-memo { display: grid; gap: 4px; }
+.photo-memo textarea { width: 100%; min-height: 60px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
+.photo-weather, .photo-record [role="status"] { margin-top: 4px; font-size: 12px; }
 .location, .calendar-panel, .summary-panel, .chart-panel { padding: 16px 24px; }
 .location-heading, .calendar-heading { display: flex; gap: 12px; justify-content: space-between; align-items: center; }
 .location-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
@@ -217,6 +234,14 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .cell-marks .star svg { fill: var(--accent); }
 .cell-moon { height: 12px; margin-top: 4px; line-height: 1; }
 .cell-moon .moon-phase { width: 12px; height: 12px; }
+.cell-moon { display: flex; align-items: center; gap: 2px; }
+.meteor-icon { display: inline-block; width: 13px; height: 13px; flex: 0 0 auto; color: var(--strong); }
+.meteor-bonus { display: inline-grid; grid-template: 14px / 18px; align-items: start; line-height: 1; }
+.meteor-bonus .meteor-icon { grid-area: 1 / 1; justify-self: end; align-self: end; width: 11px; height: 11px; }
+.meteor-bonus > span { grid-area: 1 / 1; }
+.cell.has-photo { padding-bottom: 17px; }
+.photo-mark { position: absolute; bottom: 2px; right: 3px; line-height: 1; color: var(--strong); }
+.photo-mark svg { width: 13px; height: 13px; }
 .cell-forecast { display: flex; align-items: center; flex-wrap: wrap; justify-content: center; column-gap: 4px; background: var(--surface); border-radius: 4px; color: var(--strong); font-size: 12px; line-height: 1.2; padding: 2px 4px; margin-top: 4px; }
 .cell-forecast > span:first-child { font-weight: 700; }
 .candidate-day { box-shadow: inset 0 0 0 2px var(--action); }
@@ -460,6 +485,7 @@ dialog::backdrop { background: rgb(20 29 46 / 65%); }
   .cell.has-holiday { min-height: 80px; }
   .cell.has-holiday :is(.main-value, .paired-values) { margin-top: 16px; }
   .cell-marks { gap: 0; }
+  .cell-marks:has(.meteor-bonus) { flex-wrap: wrap; justify-content: end; }
   .cell-marks .lucide { width: 12px; height: 12px; }
   .main-value { font-size: 16px; margin-top: 2px; }
   .rating { margin-top: 2px; }
@@ -525,7 +551,9 @@ dialog::backdrop { background: rgb(20 29 46 / 65%); }
   .date-part { display: flex; }
   .date-number { height: 14px; min-width: 18px; color: #111; line-height: 1; align-items: start; }
   .holiday-name { position: static; padding: 0; color: #111; background: transparent; white-space: normal; letter-spacing: normal; }
-  .holiday-short, .rating-label, .cell-moon { display: none !important; }
+  .holiday-short, .rating-label, .cell-moon, .photo-mark { display: none !important; }
+  .shooting-sources, .shooting-legend, .meteor-bonus .meteor-icon { display: none !important; }
+  .cell.has-photo { padding-bottom: 2px; }
   .holiday-full, .rating .rating-sign { display: inline; }
   .main-value, .paired-values { grid-column: 1/-1; }
   .main-value { font-size: 16px; margin-top: 0 !important; }

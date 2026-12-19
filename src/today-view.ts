@@ -5,6 +5,7 @@ import { addDays, weekday } from './dates.ts';
 import { japaneseHolidays } from './holidays.ts';
 import type { Place } from './places.ts';
 import { skyOutlook } from './sky-outlook.ts';
+import { shootingAstronomy, showAir, showConfidence } from './shooting-view.ts';
 import type { WeatherRating } from './statistics.ts';
 import { element, renderIcons } from './ui.ts';
 import { forecastWeather } from './weather-data.ts';
@@ -28,7 +29,7 @@ function periodText(window: TimeWindow | null) {
   return window ? `${tokyoTime(window.start)}〜${tokyoTime(window.end)}` : '—';
 }
 
-let lastAstronomy: { key: string; value: ReturnType<typeof dailyAstronomy>; night: ReturnType<typeof nightAstronomy> } | undefined;
+let lastAstronomy: { key: string; value: ReturnType<typeof dailyAstronomy>; night: ReturnType<typeof nightAstronomy>; shooting?: string } | undefined;
 
 export function renderToday({ date, place, elevation, forecasts, pending, threshold, moon, stats }: Today) {
   const [year, month, day] = date.split('-').map(Number);
@@ -47,6 +48,7 @@ export function renderToday({ date, place, elevation, forecasts, pending, thresh
   const note = stats?.sunnyRate != null ? format(stats.sunnyRate * 100, '%', 1) : '—';
   const status = pending ? '予報を読み込んでいます' : '予報を取得できませんでした';
   const node = element('today-card');
+  const open = node.querySelector<HTMLDetailsElement>('.shooting-today')?.open ?? matchMedia('(min-width: 768px)').matches;
   node.innerHTML = `<div class="today-heading"><h2 id="today-title">今日 <time datetime="${date}">${month}月${day}日（${'日月火水木金土'[weekday(date)]}）</time></h2><p class="today-place"></p></div>
     <div class="today-layout"><div class="today-main">
       <div class="today-forecast"><span class="today-label">予報</span><span class="today-condition">${weatherIcon(weather)}${weather ?? status}</span><div class="today-temperatures"><span><small>最高</small> <strong>${format(forecast?.high, '℃')}</strong></span><span><small>最低</small> <strong>${format(forecast?.low, '℃')}</strong></span></div></div>
@@ -60,7 +62,24 @@ export function renderToday({ date, place, elevation, forecasts, pending, thresh
         return `<div class="today-next-item"><span>${offset === 1 ? '明日' : 'あさって'}</span><strong>${weatherIcon(condition)}${condition ?? '—'}</strong><span>${format(record?.high, '℃')}／${format(record?.low, '℃')}</span><small>降水 ${format(record?.precipitationProbability, '%')}</small></div>`;
       }).join('')}</div>
       <div class="today-historical"><span class="today-label">過去の統計</span><span>この日の晴天率（10年）</span><strong>${note}</strong><span>${stats?.rating ?? '—'}</span></div>
-    </aside></div>`;
+    </aside></div>
+    <details class="shooting-today"${open ? ' open' : ''}><summary>撮影の見込み</summary>
+      <div class="shooting-content"><div class="shooting-astronomy"></div><p class="distant-view" hidden></p><p class="forecast-confidence" hidden></p></div>
+    </details>`;
   node.querySelector('.today-place')!.textContent = holiday ? `${place.name} · ${holiday}` : place.name;
+  const details = node.querySelector<HTMLDetailsElement>('.shooting-today')!;
+  const astronomySlot = details.querySelector<HTMLElement>('.shooting-astronomy')!;
+  const memo = lastAstronomy;
+  const loadShooting = () => {
+    if (!details.open || !details.isConnected || astronomySlot.childElementCount) return;
+    astronomySlot.innerHTML = memo.shooting ??= shootingAstronomy(date, place, elevation, night, astro);
+    showAir(details.querySelector('.distant-view')!, date, date, place);
+    showConfidence(details.querySelector('.forecast-confidence')!, [1, 2].map((offset) => {
+      const next = addDays(date, offset);
+      return { date: next, label: offset === 1 ? '明日' : 'あさって', daylight: forecasts[next]?.daylight };
+    }), date, place, elevation, threshold);
+  };
+  details.addEventListener('toggle', loadShooting);
+  loadShooting();
   renderIcons(node);
 }

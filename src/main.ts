@@ -11,6 +11,7 @@ import { dateKey, daysInMonth, historyRange, todayInTokyo, weekday } from './dat
 import type { HistoryPeriod } from './dates.ts';
 import { coordinateText, currentCoordinates, reverseAddress, searchPlaces, TOKYO_STATION } from './places.ts';
 import type { Place, SavedPlace } from './places.ts';
+import { exportPhotoRecords, importPhotoRecords, onPhotoRecordsChanged, photoDates, photoPlaceKey } from './photo-records.ts';
 import { calendarMonth, indexDailyWeather, sampleDateKeys } from './statistics.ts';
 import { readLocal, writeLocal } from './storage.ts';
 import { readSharedView, sharedLink } from './share.ts';
@@ -53,6 +54,9 @@ let filter: { month: number; kinds: Set<string>; min: number } | undefined;
 let nightEnabled = false;
 let nightKey = '';
 let nightDates = new Set<string>();
+let marksKey = '';
+let marksRequest = 0;
+let recordedDates = new Set<string>();
 
 const thresholdInput = element<HTMLInputElement>('threshold');
 const smoothInput = element<HTMLInputElement>('smoothing');
@@ -106,6 +110,8 @@ function renderCharacter(animate = false) {
   element('hero-moon').innerHTML = `${moonSvg(today)}<p>${moonText}${moon ? `（${moon.reading}）` : ''}</p>`;
   element('character-line').textContent = current.line;
   element('character').dataset.condition = current.condition;
+  if (current.event) element('character').dataset.event = current.event;
+  else delete element('character').dataset.event;
   element('character-weather').textContent = `今日 ${place.name}・${weather ?? (forecastPending ? '予報を取得中' : '予報なし')}`;
 }
 
@@ -140,14 +146,44 @@ function renderMetrics() {
     threshold: options.sunshineThreshold, moon, stats: dayStat });
   const selection = updateFilter(primary, { firstYear, lastYear });
   updateNights({ firstYear, lastYear }, primary.size > 0);
+  const recordPlaces = compared ? compared.map((entry) => entry.place) : [place];
+  const nextKey = recordPlaces.map(photoPlaceKey).join(';');
+  if (marksKey !== nextKey) {
+    marksKey = nextKey;
+    recordedDates = new Set();
+    const request = ++marksRequest;
+    void Promise.all(recordPlaces.map(photoDates)).then((dates) => {
+      if (request !== marksRequest) return;
+      recordedDates = new Set(dates.flatMap((entries) => [...entries]));
+      if (recordedDates.size) renderMetrics();
+    });
+  }
   renderCalendar(primary, {
     year, month, metric, today, chartOffset, firstYear, lastYear, ...options, loading: !compared && archiveState === 'loading',
     comparison: compared?.[1].index, forecast: compared?.[0].forecasts ?? forecasts, secondForecast: compared?.[1].forecasts,
-    filtered: selection, stars: nightDates,
+    filtered: selection, stars: nightDates, recorded: recordedDates,
   }, compared && [compared[0].place.name, compared[1].place.name]);
   const names = compared ? `${compared[0].place.name}／${compared[1].place.name}` : place.name;
   element('print-context').textContent = `${names}　${metricNames[metric]}　${firstYear}〜${lastYear}年（${period}年）　日照率${thresholdInput.value}%以上で晴れ・日降水量1mm以上で雨　平滑化${smoothInput.checked ? 'あり（前後3日）' : 'なし'}`;
 }
+
+onPhotoRecordsChanged(() => {
+  marksKey = '';
+  renderMetrics();
+});
+
+const photoFile = element<HTMLInputElement>('photo-file');
+element('photo-import').addEventListener('click', () => photoFile.click());
+photoFile.addEventListener('change', async () => {
+  const file = photoFile.files?.[0];
+  photoFile.value = '';
+  if (!file) return;
+  try { toast(`撮影記録を${await importPhotoRecords(file)}件読み込みました。`); }
+  catch { toast('JSONの撮影記録を読み込めませんでした。'); }
+});
+element('photo-export').addEventListener('click', () => {
+  void exportPhotoRecords().catch(() => toast('撮影記録を書き出せませんでした。'));
+});
 
 function displayedYears() {
   const defaultEnd = historyRange(period, now).lastYear;

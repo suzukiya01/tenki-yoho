@@ -1,4 +1,4 @@
-import { Body, Equator, Horizon, Illumination, MoonPhase, Observer, SearchAltitude, SearchMoonPhase, SearchRiseSet } from 'astronomy-engine';
+import { AstroTime, Body, Equator, EquatorFromVector, Horizon, Illumination, MoonPhase, Observer, RotateVector, Rotation_EQJ_EQD, SearchAltitude, SearchMoonPhase, SearchRiseSet, Spherical, VectorFromSphere } from 'astronomy-engine';
 import { addDays } from './dates.ts';
 import type { Coordinates } from './open-meteo.ts';
 
@@ -92,6 +92,46 @@ export function moonlessNight(date: string, point: Coordinates, elevation = 0): 
 
 export function moonIllumination(instant: number) {
   return Illumination(Body.Moon, new Date(instant)).phase_fraction;
+}
+
+export function aboveAltitude(window: TimeWindow, altitude: (instant: number) => number, minimum: number): TimeWindow[] {
+  const intervals: TimeWindow[] = [];
+  let previous = window.start;
+  let above = altitude(previous) >= minimum;
+  let start = above ? previous : null;
+  while (previous < window.end) {
+    const next = Math.min(previous + 5 * 60_000, window.end);
+    const nextAbove = altitude(next) >= minimum;
+    if (above !== nextAbove) {
+      let low = previous;
+      let high = next;
+      while (high - low > 1000) {
+        const middle = (high + low) / 2;
+        if ((altitude(middle) >= minimum) === above) low = middle;
+        else high = middle;
+      }
+      if (start !== null) { intervals.push({ start, end: high }); start = null; }
+      else start = high;
+    }
+    previous = next;
+    above = nextAbove;
+  }
+  if (start !== null && start < window.end) intervals.push({ start, end: window.end });
+  return intervals;
+}
+
+export function equatorialAltitude(point: Coordinates, elevation: number, raDegrees: number, dec: number) {
+  const observer = new Observer(point.latitude, point.longitude, elevation);
+  return (instant: number) => {
+    const time = new AstroTime(new Date(instant));
+    const fixed = VectorFromSphere(new Spherical(dec, raDegrees, 1), time);
+    const apparent = EquatorFromVector(RotateVector(Rotation_EQJ_EQD(time), fixed));
+    return Horizon(time, observer, apparent.ra, apparent.dec).altitude;
+  };
+}
+
+export function milkyWayWindows(window: TimeWindow | null, point: Coordinates, elevation: number) {
+  return window ? aboveAltitude(window, equatorialAltitude(point, elevation, (17 + 45 / 60) * 15, -29), 10) : [];
 }
 
 export function bearingEndpoint(point: Coordinates, bearing: number, kilometers: number): [number, number] {

@@ -1,0 +1,221 @@
+import assert from 'node:assert/strict';
+import { mkdir, readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { chromium, webkit } from 'playwright-core';
+import { preview } from 'vite';
+import { addDays } from '../src/dates.ts';
+import { sharedLink } from '../src/share.ts';
+
+const fixtures = JSON.parse(await readFile('test/fixtures/feature-1-weather.json', 'utf8'));
+const local = !process.env.TENKI_URL;
+const root = process.env.TENKI_URL ?? 'http://127.0.0.1:4179/tenki-yoho/';
+const screenshots = process.env.TENKI_SCREENSHOTS;
+const failures = path.resolve('browser-failures');
+if (screenshots) await mkdir(screenshots, { recursive: true });
+if (process.platform === 'win32') {
+  const temp = path.resolve('.browser-tmp');
+  await mkdir(temp, { recursive: true });
+  process.env.TMP = temp;
+  process.env.TEMP = temp;
+}
+const server = local ? await preview({ preview: { host: '127.0.0.1', port: 4179, strictPort: true } }) : null;
+const place = { latitude: 35.6812, longitude: 139.7671, name: '東京駅' };
+const baseDate = '2026-12-19';
+
+async function screenshot(page, selector, name) {
+  if (screenshots) await page.locator(selector).screenshot({ path: path.join(screenshots, `feature1-${name}.png`), animations: 'disabled' });
+}
+
+async function scenario(browser, width, date = baseDate, rainy = false) {
+  const touch = width === 390;
+  const context = await browser.newContext({ viewport: { width, height: touch ? 844 : 800 }, hasTouch: touch, isMobile: touch,
+    colorScheme: 'light', reducedMotion: 'reduce', serviceWorkers: 'block' });
+  const page = await context.newPage();
+  await page.clock.setFixedTime(new Date(`${date}T12:00:00+09:00`));
+  const forecast = date === baseDate ? fixtures.forecast : { daily: { ...fixtures.forecast.daily,
+    time: fixtures.forecast.daily.time.map((_, index) => addDays(date, index)),
+    precipitation_sum: [rainy ? 4 : 0], sunshine_duration: [rainy ? 0 : 32_000], snowfall_water_equivalent_sum: [0] } };
+  const calls = { air: 0, ensemble: 0, archiveActual: 0, recentActual: 0 };
+  await context.route('**/*', (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin === new URL(root).origin) return route.continue();
+    const respond = (json) => route.fulfill({ json, headers: { 'access-control-allow-origin': '*' } });
+    if (url.hostname === 'api.open-meteo.com') {
+      if (url.searchParams.has('past_days')) { calls.recentActual++; return respond(fixtures.recent); }
+      return respond(forecast);
+    }
+    if (url.hostname === 'archive-api.open-meteo.com') {
+      if (url.searchParams.has('hourly')) return respond({ hourly: { time: [] } });
+      if (url.searchParams.get('daily')?.includes('weather_code')) { calls.archiveActual++; return respond(fixtures.actual); }
+      return respond(fixtures.archive);
+    }
+    if (url.hostname === 'air-quality-api.open-meteo.com') { calls.air++; return respond(fixtures.air); }
+    if (url.hostname === 'ensemble-api.open-meteo.com') { calls.ensemble++; return respond(fixtures.ensemble); }
+    return route.abort();
+  });
+  return { context, page, calls };
+}
+
+async function ready(page) {
+  await page.waitForFunction(() => document.querySelector('#calendar-days')?.dataset.loading === 'false' &&
+    document.querySelector('.main-value')?.textContent !== '—');
+}
+
+async function checkCalendar(page, calls, width) {
+  const action = (selector) => width === 390 ? page.locator(selector).tap() : page.locator(selector).click();
+  await page.goto(root);
+  await ready(page);
+  await page.locator('.today-condition svg').waitFor();
+  if (width === 390) assert.deepEqual([calls.air, calls.ensemble], [0, 0]);
+  assert.deepEqual(await page.locator('.today-temperatures strong').allTextContents(),
+    [fixtures.forecast.daily.temperature_2m_max[0], fixtures.forecast.daily.temperature_2m_min[0]].map((temp) => `${Math.round(temp)}℃`));
+  const temperatures = page.locator('.today-temperatures strong').first();
+  assert.equal(await temperatures.evaluate((node) => getComputedStyle(node).fontSize), '28px');
+  assert.ok((await temperatures.boundingBox()).y < (width === 390 ? 844 : 800));
+  for (const id of ['character-body', 'character-tail']) {
+    assert.ok(await page.locator(`#${id}`).evaluate(async (image) => { await image.decode(); return image.naturalWidth > 0; }));
+  }
+  const labels = { sunny: '晴天率', rain: '降水率', temp: '気温', cloud: '雲量', wind: '風速', humidity: '湿度', snow: '降雪率' };
+  let previous;
+  for (const [metric, label] of Object.entries(labels)) {
+    await action(`#tab-${metric}`);
+    assert.equal(await page.locator('#month-title').textContent(), `2026年12月・${label}`);
+    const cells = await page.locator('.main-value').allTextContents();
+    assert.equal(cells.length, 31);
+    assert.ok(cells.some((value) => /\d/.test(value)));
+    assert.notDeepEqual(cells, previous);
+    previous = cells;
+  }
+  await action('#prev-month');
+  assert.equal(await page.locator('#month-title').textContent(), '2026年11月・降雪率');
+  await action('#next-month');
+  assert.equal(await page.locator('#month-title').textContent(), '2026年12月・降雪率');
+  await action('#tab-sunny');
+  await action('.cell[data-date="2026-12-19"]');
+  await page.locator('#day-dialog[open]').waitFor();
+  await action('#day-close');
+  assert.equal(await page.locator('#day-dialog').isVisible(), false);
+  await page.setViewportSize({ width: 375, height: 844 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
+  await page.setViewportSize({ width, height: width === 390 ? 844 : 800 });
+}
+
+async function checkShooting(page, calls, width) {
+  const shooting = page.locator('.shooting-today');
+  if (width === 390) {
+    assert.equal(await shooting.getAttribute('open'), null);
+    await shooting.locator('summary').tap();
+  }
+  await shooting.locator('.distant-view').waitFor();
+  await shooting.locator('.forecast-confidence').waitFor();
+  assert.match(await shooting.locator('.distant-view').textContent(), /遠景のすっきり度：/);
+  assert.match(await shooting.locator('.forecast-confidence').textContent(), /あさって.*メンバーの\d+%が晴れ/);
+  assert.equal(calls.air, 1);
+  assert.equal(calls.ensemble, 1);
+  await screenshot(page, '#today-card', `today-${width}`);
+  await page.locator('.cell[data-date="2026-12-20"]').click();
+  await page.locator('#day-dialog .distant-view').waitFor();
+  await page.locator('#day-dialog .forecast-confidence').waitFor();
+  assert.equal(calls.air, 1);
+  assert.equal(calls.ensemble, 1);
+  await page.locator('#day-close').click();
+}
+
+async function checkRecords(page, calls, width) {
+  async function save(date, memo) {
+    await page.locator(`.cell[data-date="${date}"]`).click();
+    const record = page.locator('.photo-record');
+    await record.locator('[name="went"]').check();
+    await record.locator('[name="rating"]').selectOption('◎');
+    await record.locator('[name="memo"]').fill(memo);
+    await record.getByRole('button', { name: '記録を保存' }).click();
+    await record.locator('.photo-weather').waitFor();
+    assert.match(await record.locator('.photo-weather').textContent(), /当日の天気/);
+    await page.locator('#day-close').click();
+    await page.locator(`.cell[data-date="${date}"] .photo-mark`).waitFor();
+  }
+  await save('2026-12-01', '朝の光がよかった');
+  await save('2026-12-18', '夕方に撮影');
+  assert.equal(calls.archiveActual, 1);
+  assert.equal(calls.recentActual, 1);
+  await page.reload();
+  await ready(page);
+  await page.locator('.cell[data-date="2026-12-01"] .photo-mark').waitFor();
+  await page.locator('.cell[data-date="2026-12-01"]').click();
+  await page.locator('.photo-weather').waitFor();
+  assert.equal(await page.locator('.photo-record textarea').inputValue(), '朝の光がよかった');
+  await page.locator('#day-close').click();
+  await screenshot(page, '.calendar-panel', `record-calendar-${width}`);
+  await page.locator('.record-menu summary').click();
+  const downloaded = page.waitForEvent('download');
+  await page.locator('#photo-export').click();
+  const backup = JSON.parse(await readFile(await (await downloaded).path(), 'utf8'));
+  assert.equal(backup.records.length, 2);
+  assert.ok(backup.records.every((row) => row.weather));
+  const imported = { ...backup.records[0], date: '2026-12-02', memo: '読み込みテスト' };
+  await page.locator('#photo-file').setInputFiles({ name: 'backup.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ version: 1, records: [imported] })) });
+  await page.locator('.cell[data-date="2026-12-02"] .photo-mark').waitFor();
+}
+
+async function checkMeteor(page, width) {
+  await page.goto(sharedLink(root, { place, year: 2027, month: 8, metric: 'sunny', period: 10, smoothing: true, threshold: 40 }));
+  await ready(page);
+  const perseids = page.locator('.cell[data-date="2027-08-13"]');
+  assert.match(await perseids.getAttribute('aria-label'), /ペルセウス座流星群の極大/);
+  assert.equal(await perseids.locator('.meteor-mark').count(), 1);
+  assert.equal(await page.locator('.photo-mark').count(), 0);
+  await perseids.click();
+  const shooting = page.locator('#day-dialog .shooting-detail');
+  assert.match(await shooting.textContent(), /ペルセウス座流星群.*8月13日 18:00.*ZHR/s);
+  assert.match(await shooting.textContent(), /天の川の見ごろ/);
+  assert.equal(await shooting.locator('.distant-view').isVisible(), false);
+  assert.equal(await shooting.locator('.forecast-confidence').isVisible(), false);
+  await screenshot(page, '#day-dialog', `perseids-${width}`);
+  await page.locator('#day-close').click();
+}
+
+async function run(engine, width, options) {
+  const browser = await engine.launch(options);
+  let active;
+  const pageErrors = [];
+  try {
+    active = await scenario(browser, width);
+    const { page, calls } = active;
+    page.on('pageerror', (error) => pageErrors.push(error.message));
+    await checkCalendar(page, calls, width);
+    await checkShooting(page, calls, width);
+    await checkRecords(page, calls, width);
+    await checkMeteor(page, width);
+    assert.deepEqual(pageErrors, []);
+    await active.context.close();
+    for (const [event, date, rainy] of [['tanabata', '2027-07-07', true], ['christmas', '2026-12-24', false]]) {
+      active = await scenario(browser, width, date, rainy);
+      active.page.on('pageerror', (error) => pageErrors.push(error.message));
+      await active.page.goto(root);
+      await active.page.locator(`#character[data-event="${event}"][data-condition="${rainy ? 'rainy' : 'sunny'}"]`).waitFor();
+      for (const id of ['character-body', 'character-tail']) await active.page.locator(`#${id}`).evaluate((image) => image.decode());
+      await screenshot(active.page, '.hero', `${event}-${width}`);
+      assert.deepEqual(pageErrors, []);
+      await active.context.close();
+    }
+    console.log(`${engine.name()} ${width}px: 7 tabs, navigation, dialog, today, 375px, shooting, records and seasonal lines OK`);
+  } catch (error) {
+    await mkdir(failures, { recursive: true });
+    if (active && !active.page.isClosed()) {
+      await active.page.screenshot({ path: path.join(failures, `${engine.name()}-${width}.png`), fullPage: true, timeout: 5000 }).catch(() => undefined);
+    }
+    throw error;
+  } finally {
+    await browser.close();
+  }
+}
+
+try {
+  const executablePath = process.env.TENKI_CHROMIUM ?? (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : undefined);
+  const results = await Promise.allSettled([run(webkit, 390, {}), run(chromium, 1280, { executablePath })]);
+  const errors = results.filter((result) => result.status === 'rejected').map((result) => result.reason);
+  if (errors.length) throw new AggregateError(errors, 'ブラウザ検証に失敗しました。');
+} finally {
+  if (server) await new Promise((resolve) => server.httpServer.close(resolve));
+}

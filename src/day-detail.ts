@@ -1,7 +1,10 @@
-import { dailyAstronomy, moonlessNight, moonSvg, tokyoTime } from './astronomy.ts';
+import { dailyAstronomy, nightAstronomy, moonSvg, tokyoTime } from './astronomy.ts';
 import type { TimeWindow } from './astronomy.ts';
 import { characterState, noonMoon } from './character/character.ts';
 import { japaneseHolidays } from './holidays.ts';
+import { todayInTokyo } from './dates.ts';
+import { mountPhotoRecord } from './photo-record-view.ts';
+import { shootingAstronomy, showAir, showConfidence } from './shooting-view.ts';
 import { historicalNightCloud, summarizeDayparts } from './hourly.ts';
 import type { DailyWeather, HourlyWeather } from './open-meteo.ts';
 import type { Place } from './places.ts';
@@ -37,7 +40,8 @@ export function openDayDetail(detail: Detail) {
   const interval = detail.useRainRating ? wilsonInterval(stats.rainCount, stats.sampleCount) : stats.sunnyInterval;
   const margin = interval ? `・誤差の目安±${((interval.upper - interval.lower) * 50).toFixed(1)}ポイント` : '';
   const comparison = compareSunshinePeriods(index, years.lastYear, month, day, options);
-  const atNight = moonlessNight(date, place, elevation);
+  const night = nightAstronomy(date, place, elevation);
+  const atNight = night.moonless;
   const astronomy = dailyAstronomy(date, place, elevation);
   const moon = noonMoon(date);
   const speechWeather = stats.rating === '晴れやすい' ? '晴れ' : stats.rating === '崩れやすい' ? '雨' : stats.rating ? 'くもり' : null;
@@ -56,6 +60,14 @@ export function openDayDetail(detail: Detail) {
     <div class="detail-factors"><span>晴天率 <strong>${rate(stats.sunnyRate)}</strong></span><span>降水率 <strong>${rate(stats.rainRate)}</strong></span><span>${rating ?? '評価なし'}</span></div>
     <p class="muted">サンプル数${stats.sampleCount}${margin}</p>
     <p class="detail-quote"></p>
+    <section class="shooting-detail"><h3>撮影の見込み</h3>${shootingAstronomy(date, place, elevation, night, astronomy)}
+      <p class="distant-view" hidden></p><p class="forecast-confidence" hidden></p></section>
+    <section class="photo-record"><h3>記録</h3>
+      <form><div class="photo-fields"><label><input name="went" type="checkbox">撮影に行った</label>
+      <label>評価 <select name="rating"><option value="">未評価</option><option>◎</option><option>○</option><option>△</option></select></label></div>
+      <label class="photo-memo">メモ <textarea name="memo" maxlength="200" rows="2" placeholder="200字まで"></textarea></label>
+      <button type="submit" disabled>記録を保存</button></form>
+      <p class="photo-weather muted" hidden></p><p role="status" class="muted"></p></section>
     <section><h3>各年の天気</h3><div class="weather-strip" aria-label="各年の天気">${weatherRows.map(({ key, weather, tone }) => `<span class="strip-${tone}" title="${key.slice(0, 4)}年 ${weather ?? '欠測'}">${key.slice(2, 4)}</span>`).join('')}</div>
     <div class="strip-key"><span class="strip-sunny">晴れ</span><span class="strip-cloud">くもり</span><span class="strip-rain">雨</span></div>
     <table class="weather-table"><thead><tr><th scope="col">年</th><th scope="col">天気</th><th scope="col">日照率</th><th scope="col">降水量</th><th scope="col">最高／最低（℃）</th></tr></thead><tbody>${weatherRows.map(({ key, weather, ratio, sample }) => `<tr><th scope="row">${key.slice(0, 4)}</th><td>${weather ?? '—'}</td><td>${rate(ratio)}</td><td>${measurement(sample?.precipitation, 'mm')}</td><td>${temperature(sample?.high)}／${temperature(sample?.low)}</td></tr>`).join('')}</tbody></table></section>
@@ -71,6 +83,10 @@ export function openDayDetail(detail: Detail) {
     <a id="add-calendar" class="action-link" target="_blank" rel="noopener noreferrer">Googleカレンダーに追加</a>`;
   node.querySelector('.detail-place')!.textContent = place.name;
   node.querySelector('.detail-quote')!.textContent = character.line;
+  const today = todayInTokyo();
+  showAir(node.querySelector('.distant-view')!, date, today, place);
+  showConfidence(node.querySelector('.forecast-confidence')!, [{ date }], today, place, elevation, sunshineThreshold);
+  mountPhotoRecord(node.querySelector('.photo-record')!, place, date, today);
   const sunTime = (label: string) => {
     const event = astronomy.directions.find((entry) => entry.label === label);
     return event ? tokyoTime(event.time, date) : '—';

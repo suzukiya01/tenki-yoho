@@ -28,7 +28,20 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - run: npm run typecheck
       - run: npm run build
+      - name: Install Playwright browsers
+        run: npx playwright-core install --with-deps chromium webkit
+      - name: Check WebKit and Chromium before publishing
+        id: browser-check
+        run: node scripts/verify-feature1.mjs
+      - name: Upload screenshots from failed browser checks
+        if: ${{ failure() && steps.browser-check.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-failures
+          path: browser-failures/
+          if-no-files-found: warn
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:

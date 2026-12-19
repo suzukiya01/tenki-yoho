@@ -52,6 +52,22 @@ export async function writeLocal<T>(key: string, value: T): Promise<boolean> {
   }
 }
 
+export async function updateLocal<T>(key: string, change: (current: T | undefined) => T): Promise<T> {
+  const db = await database();
+  return new Promise<T>((resolve, reject) => {
+    const transaction = db.transaction('data', 'readwrite');
+    const store = transaction.objectStore('data');
+    const read = store.get(key);
+    let result: T;
+    read.onsuccess = () => {
+      result = change(read.result as T | undefined);
+      store.put(result, key);
+    };
+    transaction.oncomplete = () => resolve(result);
+    transaction.onabort = () => reject(transaction.error);
+  });
+}
+
 const pending = new Map<string, Promise<unknown>>();
 
 export function cached<T>(key: string, load: () => Promise<T>, ttl = Infinity): Promise<T> {

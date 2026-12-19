@@ -3,6 +3,7 @@ node_modules/
 dist/
 *.download
 .browser-tmp/
+browser-failures/
 /assets/character/chihuahua_original.jpg
 /assets/character/nb3_sheet_v1.jpeg
 /docs/instructions/

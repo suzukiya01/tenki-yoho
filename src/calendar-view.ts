@@ -1,4 +1,4 @@
-import { dateKey, weekday } from './dates.ts';
+import { addDays, dateKey, weekday } from './dates.ts';
 import { japaneseHolidays } from './holidays.ts';
 import { calendarMonth, compareSunshinePeriods, DAY_RATING_POINTS, monthlySummaries } from './statistics.ts';
 import type { DailyWeather } from './open-meteo.ts';
@@ -6,6 +6,7 @@ import { element, renderIcons } from './ui.ts';
 import { moonSvg } from './astronomy.ts';
 import { forecastWeather } from './weather-data.ts';
 import type { CalendarForecast } from './weather-data.ts';
+import { peakShowers } from './data/meteor-showers.ts';
 
 export type Metric = keyof typeof metricNames;
 export const metricNames = { sunny: '晴天率', rain: '降水率', temp: '気温', cloud: '雲量', wind: '風速', humidity: '湿度', snow: '降雪率' } as const;
@@ -15,6 +16,7 @@ const signs = { 晴れやすい: '◎', ふつう: '○', 崩れやすい: '▽'
 const allLevels = [0, 1, 2, 3, 4, 5, 6];
 const numericPart = (value: string) => value.replace(/[℃%]$/, '');
 const otherSummaryLabels = { cloud: '平均雲量', wind: '平均風速', humidity: '平均湿度', snow: '降雪率' } as const;
+const meteorIcon = '<svg class="meteor-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="5" cy="11.5" r="2.1"/><path d="M6.8 10.2 13 4m-8 2 3-3m2 10 4-4"/></svg>';
 
 type Month = ReturnType<typeof calendarMonth>;
 type Monthly = ReturnType<typeof monthlySummaries>;
@@ -23,7 +25,7 @@ export type Settings = {
   year: number; month: number; metric: Metric; today: string; chartOffset: number; firstYear: number; lastYear: number;
   smoothing: boolean; sunshineThreshold: number; loading: boolean;
   comparison?: DailyIndex; forecast: Readonly<Record<string, CalendarForecast>>; secondForecast?: Readonly<Record<string, CalendarForecast>>;
-  stars: ReadonlySet<string>; filtered: ReadonlySet<string>;
+  stars: ReadonlySet<string>; filtered: ReadonlySet<string>; recorded: ReadonlySet<string>;
 };
 
 function metricValue(metric: Metric, value: number | null) {
@@ -77,17 +79,22 @@ function renderDays(index: DailyIndex, data: Month, comparison: Month | undefine
       return weather ? [`${comparison ? `${side + 1} ` : ''}${weather} ${item.high ?? '—'}/${item.low ?? '—'}`] : [];
     });
     const night = settings.stars.has(date);
+    const meteors = peakShowers(date);
+    const bonus = night && [addDays(date, -1), date, addDays(date, 1)].some((key) => peakShowers(key).length);
+    const recorded = settings.recorded.has(date);
     const label = [
       `${month}月${day.day}日`, holiday, date === today ? '今日' : '', `${metricNames[metric]} ${main}`,
       other ? `地点2 ${otherValue}` : '', temperature && !other ? (metric === 'temp' ? `平均最低 ${sub}` : `平均最高／最低 ${sub}℃`) : '', rating, trend ? trendText : '',
-      starred ? '上位3日' : '', night ? '星空に向く夜' : '', ...forecast, `${day.sampleCount}サンプル`,
+      starred ? '上位3日' : '', night ? '星空に向く夜' : '', bonus ? '流星群の極大前後' : '',
+      ...meteors.map(({ name }) => `${name}の極大`), recorded ? '撮影の記録あり' : '', ...forecast, `${day.sampleCount}サンプル`,
     ].filter(Boolean).join('、');
-    return `<button type="button" aria-label="${label}" class="cell${holiday ? ' has-holiday' : ''}${date === today ? ' today' : ''}${loading ? ' skeleton' : ''}${settings.filtered.has(date) ? ' candidate-day' : ''}${other ? ' paired-cell' : ''}" data-date="${date}" data-mode="${metric}" data-level="${colorLevel(metric, value)}">
+    return `<button type="button" aria-label="${label}" class="cell${holiday ? ' has-holiday' : ''}${date === today ? ' today' : ''}${loading ? ' skeleton' : ''}${settings.filtered.has(date) ? ' candidate-day' : ''}${other ? ' paired-cell' : ''}${recorded ? ' has-photo' : ''}" data-date="${date}" data-mode="${metric}" data-level="${colorLevel(metric, value)}">
       <span class="cell-top"><span class="date-part ${weekend}"><span class="date-number">${day.day}</span>${holiday ? `<span class="holiday-name"><span class="holiday-full">${holiday}</span><span class="holiday-short">${[...holiday].slice(0, 4).join('')}</span></span>` : ''}</span>
-      <span class="cell-marks">${trend ? `<span title="${trendText}">${trend}</span>` : ''}${starred ? '<span class="star" title="上位3日"><i data-lucide="star"></i></span>' : ''}${night ? '<span class="night-star" title="星空に向く夜">✧</span>' : ''}</span></span>
+      <span class="cell-marks">${trend ? `<span title="${trendText}">${trend}</span>` : ''}${starred ? '<span class="star" title="上位3日"><i data-lucide="star"></i></span>' : ''}${night ? `<span class="night-star${bonus ? ' meteor-bonus' : ''}" title="${bonus ? '星空に向く夜・流星群の極大前後' : '星空に向く夜'}"><span>✧</span>${bonus ? meteorIcon : ''}</span>` : ''}</span></span>
       ${other ? `<span class="paired-values"><span data-mode="${metric}" data-level="${colorLevel(metric, value)}">${numericPart(main)}</span><span data-mode="${metric}" data-level="${colorLevel(metric, other[metrics[metric]])}">${numericPart(otherValue)}</span></span>` : `<span class="main-value">${main}</span>${temperature ? `<span class="sub-value">${sub}${metric === 'temp' ? '' : '<span class="sub-unit">℃</span>'}</span>` : ''}`}
       ${rating ? `<span class="rating" title="${rating}"><span class="rating-label">${rating}</span><span class="rating-sign">${signs[rating]}</span></span>` : ''}
-      <span class="cell-moon">${moonSvg(date)}</span>${forecast.length ? `<span class="cell-forecast"><span>予報</span>${forecast.map((line) => `<span>${line}</span>`).join('')}</span>` : ''}
+      <span class="cell-moon">${moonSvg(date)}${meteors.length && !bonus ? `<span class="meteor-mark" title="${meteors.map(({ name }) => name).join('・')}の極大">${meteorIcon}</span>` : ''}</span>${forecast.length ? `<span class="cell-forecast"><span>予報</span>${forecast.map((line) => `<span>${line}</span>`).join('')}</span>` : ''}
+      ${recorded ? '<span class="photo-mark" title="撮影の記録あり"><i data-lucide="camera"></i></span>' : ''}
     </button>`;
   }).join('');
   renderIcons(days);
@@ -103,7 +110,7 @@ function renderLegend(metric: Metric) {
     ${metric === 'sunny' || metric === 'rain' ? `<span class="legend-item"><i data-lucide="star"></i>${metric === 'rain' ? '雨になりやすい日' : '晴れやすい日'}</span>` : ''}
     <span class="legend-item"><span class="today-dot"></span>今日</span><span class="legend-item"><span class="weekend-dot saturday">土</span><span class="weekend-dot sunday">日・祝</span></span>
     <span>◎ 晴れやすい（${ratingRate}が月平均より${DAY_RATING_POINTS}ポイント以上${direction[0]}）<br>○ ふつう　▽ 崩れやすい（${ratingRate}が月平均より${DAY_RATING_POINTS}ポイント以上${direction[1]}）</span><span>↑↓ 直近10年の晴天率の変化</span>
-    <span>✧ 星空に向く夜</span><span>予報は最高／最低気温（℃）</span>
+    <span>✧ 星空に向く夜</span><span class="legend-item shooting-legend">${meteorIcon} 流星群の極大（✧と重なる場合は極大前後）</span><span class="legend-item shooting-legend"><i data-lucide="camera"></i>撮影の記録</span><span>予報は最高／最低気温（℃）</span>
     ${metric === 'temp' ? '<span>下段は平均最低気温（℃）</span>' : metric === 'sunny' || metric === 'rain' ? '<span>下段は平均最高／最低気温（℃）</span>' : ''}`;
   renderIcons(legend);
 }
