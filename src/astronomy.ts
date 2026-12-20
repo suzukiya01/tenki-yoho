@@ -18,12 +18,19 @@ export function moonAngle(date: string) {
 
 export function moonSvg(date: string) {
   const phase = moonAngle(date);
+  const distanceFromNew = Math.min(phase, 360 - phase);
+  // Within one degree of new or full, the sliver is too small for the icon.
+  const isFull = distanceFromNew >= 179;
   const waxing = phase <= 180;
   const outer = waxing ? 1 : 0;
   const cosine = Math.cos(phase * Math.PI / 180);
   const terminator = cosine >= 0 ? 1 - outer : outer;
   const radius = (Math.abs(cosine) * 28).toFixed(3);
-  return `<svg class="moon-phase" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><circle cx="32" cy="32" r="28"/><path d="M32 4 A28 28 0 0 ${outer} 32 60 A${radius} 28 0 0 ${terminator} 32 4Z"/></svg>`;
+  const light = distanceFromNew > 1 && !isFull
+    ? `<path fill="#fff" d="M32 4 A28 28 0 0 ${outer} 32 60 A${radius} 28 0 0 ${terminator} 32 4Z"/>`
+    : '';
+  const disc = 'cx="32" cy="32" r="28"';
+  return `<svg class="moon-phase" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><circle ${disc} fill="${isFull ? '#fff' : '#000'}"/>${light}<circle ${disc} fill="none" stroke="#7c7c7c" stroke-width="3"/></svg>`;
 }
 
 export function tokyoTime(instant: number, date?: string) {

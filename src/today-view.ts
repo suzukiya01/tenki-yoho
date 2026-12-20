@@ -1,4 +1,4 @@
-import { dailyAstronomy, moonIllumination, nightAstronomy, tokyoTime } from './astronomy.ts';
+import { dailyAstronomy, moonIllumination, moonSvg, nightAstronomy, tokyoTime } from './astronomy.ts';
 import type { TimeWindow } from './astronomy.ts';
 import type { noonMoon } from './character/character.ts';
 import { weekday } from './dates.ts';
@@ -53,7 +53,7 @@ export function renderToday({ date, place, elevation, forecasts, pending, thresh
       <p class="forecast-source">${FORECAST_SOURCE}${updated ? `<span>取得 <time datetime="${updated.toISOString()}">${fetchedTime.format(updated)}</time>（JST）</span>` : ''}</p>
       <dl class="today-measures"><div><dt>最大降水確率${forecastNote(forecast, 'precipitationProbability')}</dt><dd>${format(forecast?.precipitationProbability, '%')}</dd></div><div><dt>降水量</dt><dd>${format(forecast?.precipitation, 'mm', 1)}${forecastNote(forecast, 'precipitation')}</dd></div><div><dt>日照時間</dt><dd>${format(forecast?.sunshine == null ? null : forecast.sunshine / 3600, '時間', 1)}${forecastNote(forecast, 'sunshine')}</dd></div><div><dt>最大風速</dt><dd>${format(forecast?.windSpeed, 'km/h', 1)}${forecastNote(forecast, 'windSpeed')}</dd></div><div><dt>平均湿度</dt><dd>${format(forecast?.humidity, '%')}${forecastNote(forecast, 'humidity')}</dd></div></dl>
       <dl class="today-astro"><div><dt>日の出／日の入り</dt><dd>${time('日の出')}／${time('日の入り')}</dd></div><div><dt>ゴールデンアワー</dt><dd>朝 ${periodText(astro.golden[0])}<br>夕 ${periodText(astro.golden[1])}</dd></div><div><dt>ブルーアワー</dt><dd>朝 ${periodText(astro.blue[0])}<br>夕 ${periodText(astro.blue[1])}</dd></div></dl>
-      <dl class="today-astro today-night"><div><dt>月齢</dt><dd>${moon ? `${moon.age.toFixed(1)} ${moon.name}（${moon.reading}）` : '—'}</dd></div><div><dt>月の出／月の入り</dt><dd>${time('月の出')}／${time('月の入り')}</dd></div><div><dt>今夜の星空の見込み</dt><dd>${outlook ? `<strong>${outlook.label}</strong><br><small>夜間平均雲量 ${format(outlook.cloud, '%')}</small>` : '—'}</dd></div></dl>
+      <dl class="today-astro today-night"><div><dt>月齢</dt><dd class="moon-value">${moonSvg(date)}<span>${moon ? `${moon.age.toFixed(1)} ${moon.name}（${moon.reading}）` : '—'}</span></dd></div><div><dt>月の出／月の入り</dt><dd>${time('月の出')}／${time('月の入り')}</dd></div><div><dt>今夜の星空の見込み</dt><dd>${outlook ? `<strong>${outlook.label}</strong><br><small>夜間平均雲量 ${format(outlook.cloud, '%')}</small>` : '—'}</dd></div></dl>
     </div><aside class="today-aside" aria-label="過去の統計">
       <div class="today-historical"><span class="today-label">過去の統計</span><span>この日の晴天率（10年）</span><strong>${note}</strong><span>${stats?.rating ?? '—'}</span></div>
     </aside></div>

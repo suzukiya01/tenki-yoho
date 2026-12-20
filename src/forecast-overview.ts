@@ -1,3 +1,4 @@
+import { moonSvg } from './astronomy.ts';
 import { addDays, weekday } from './dates.ts';
 import { japaneseHolidays } from './holidays.ts';
 import type { DailyWeather } from './open-meteo.ts';
@@ -68,7 +69,7 @@ export function renderWeekly(today: string, place: Place, forecasts: ForecastInd
     const rate = stats.get(date)?.sunnyRate;
     return `<button type="button" class="weekly-day${date === boundary ? ' gsm-start' : ''}" data-weekly-date="${date}">
       ${date === boundary ? '<span class="weekly-transition">ここから粗い予報（GSM）</span>' : ''}
-      <span class="weekly-date ${tone}">${value}${holiday ? `<small>${holiday}</small>` : ''}</span>
+      <span class="weekly-date ${tone}"><span class="weekly-date-line"><span>${value}</span>${moonSvg(date)}</span>${holiday ? `<small>${holiday}</small>` : ''}</span>
       ${overviewForecast(forecasts[date], settings.sunshineThreshold)}
       <small class="weekly-agreement" hidden></small>
       <small class="overview-stat">過去の晴天率 ${rate == null ? '—' : Math.round(rate * 100) + '%'}</small>

@@ -82,7 +82,7 @@ export function openDayDetail(detail: Detail) {
     <section><h3>太陽と月</h3><dl class="detail-astro">
       ${['日の出', '日の入り', '月の出', '月の入り'].map((label) => { const event = astronomy.directions.find((entry) => entry.label === label); return `<div><dt>${label}</dt><dd>${event ? `${tokyoTime(event.time)}・${Math.round(event.bearing) % 360}°` : '—'}</dd></div>`; }).join('')}
       <div><dt>ゴールデンアワー</dt><dd>${astronomy.golden.map((window) => windowText(window, date)).join('／')}</dd></div><div><dt>ブルーアワー</dt><dd>${astronomy.blue.map((window) => windowText(window, date)).join('／')}</dd></div>
-      <div><dt>正午の月齢</dt><dd class="detail-moon">${moonSvg(date)}${moon ? `${moon.age.toFixed(1)} ${moon.name}（${moon.reading}）` : '—'}</dd></div>
+      <div><dt>正午の月齢</dt><dd class="detail-moon moon-value">${moonSvg(date)}<span>${moon ? `${moon.age.toFixed(1)} ${moon.name}（${moon.reading}）` : '—'}</span></dd></div>
       ${astronomy.fullMoon ? `<div><dt>満月</dt><dd>${tokyoTime(astronomy.fullMoon)}</dd></div>` : ''}
     </dl><button type="button" id="view-directions">方角を地図で見る</button></section>
     <section><h3>星空に向く夜</h3><p>月の沈み〜薄明の始まり（日没後、月が地平線下の時間帯）</p><p>${atNight.length ? atNight.map((window) => windowText(window, date)).join('／') : '該当する時間帯なし'}</p><p id="night-cloud" class="muted">${atNight.length ? '過去の雲量を確認しています。' : ''}</p></section>

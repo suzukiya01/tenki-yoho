@@ -32,7 +32,7 @@ jobs:
       - run: npm run build
       - name: Install Playwright browsers
         run: npx playwright-core install --with-deps chromium webkit
-      - name: Check WebKit and Chromium UI and print styles before publishing
+      - name: Check WebKit and Chromium UI, moon phases and print styles before publishing
         id: browser-check
         run: node scripts/verify-feature1.mjs
       - name: Upload screenshots from failed browser checks

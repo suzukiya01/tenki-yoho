@@ -12,6 +12,7 @@ const local = !process.env.TENKI_URL;
 const root = process.env.TENKI_URL ?? 'http://127.0.0.1:4179/tenki-yoho/';
 const screenshots = process.env.TENKI_SCREENSHOTS;
 const fix5Screenshot = process.env.TENKI_FIX5_SCREENSHOT;
+const fix6Screenshots = process.env.TENKI_FIX6_SCREENSHOTS;
 const modelFootnote = '＊ 気象庁モデルにない値を別のモデルで補っています';
 const failures = path.resolve('browser-failures');
 if (screenshots) await mkdir(screenshots, { recursive: true });
@@ -99,6 +100,53 @@ async function ready(page) {
     document.querySelector('.main-value')?.textContent !== '—');
 }
 
+const calendarMoon = (day) => `[data-date="2026-12-${day}"] .moon-phase`;
+
+async function checkMoonColors(page) {
+  const samples = await page.evaluate(async () => {
+    const getPixel = async (day) => {
+      const svg = document.querySelector(`[data-date="2026-12-${day}"] .moon-phase`);
+      const copy = svg.cloneNode(true);
+      copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      for (const [index, shape] of [...svg.children].entries()) {
+        const style = getComputedStyle(shape);
+        copy.children[index].setAttribute('fill', style.fill);
+        copy.children[index].setAttribute('stroke', style.stroke);
+      }
+      const image = new Image();
+      image.src = 'data:image/svg+xml,' + encodeURIComponent(copy.outerHTML);
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 64;
+      const context = canvas.getContext('2d');
+      context.drawImage(image, 0, 0, 64, 64);
+      return [12, 28, 52, 57].map((x) => context.getImageData(x, 32, 1, 1).data[0]);
+    };
+    return Promise.all(['09', '12', '17', '22', '24', '31'].map(getPixel));
+  });
+  assert.deepEqual(samples, [[0, 0, 0, 0], [0, 0, 0, 255], [0, 0, 255, 255], [255, 255, 255, 255], [255, 255, 255, 255], [255, 255, 0, 0]]);
+}
+
+async function checkMoonViews(page, width) {
+  const today = page.locator('#today-card .moon-phase');
+  assert.equal(await today.isVisible(), true);
+  const calendarToday = page.locator(calendarMoon('19'));
+  assert.equal(await today.innerHTML(), await calendarToday.innerHTML());
+  if (width === 1280) assert.equal(await page.locator('#hero-moon .moon-phase').innerHTML(), await today.innerHTML());
+  for (const scheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await checkMoonColors(page);
+    if (fix6Screenshots && width === 390) {
+      await page.locator('.calendar-panel').screenshot({ path: path.join(fix6Screenshots, `fix6-moon-${scheme}-390.png`), animations: 'disabled' });
+    }
+  }
+  await page.emulateMedia({ colorScheme: 'light', media: 'print' });
+  assert.equal(await page.locator(calendarMoon('09')).isVisible(), true);
+  assert.equal(await page.locator(calendarMoon('24')).isVisible(), true);
+  await checkMoonColors(page);
+  await page.emulateMedia({ media: null });
+}
+
 async function checkCalendar(page, calls, width) {
   const action = (selector) => width === 390 ? page.locator(selector).tap() : page.locator(selector).click();
   await page.goto(root);
@@ -145,6 +193,9 @@ async function checkCalendar(page, calls, width) {
   await action('#tab-sunny');
   await action('.cell[data-date="2026-12-19"]');
   await page.locator('#day-dialog[open]').waitFor();
+  const detailMoon = page.locator('#day-dialog .moon-phase');
+  assert.equal(await detailMoon.isVisible(), true);
+  assert.equal(await detailMoon.innerHTML(), await page.locator(calendarMoon('19')).innerHTML());
   await action('#day-close');
   assert.equal(await page.locator('#day-dialog').isVisible(), false);
   await page.setViewportSize({ width: 375, height: 844 });
@@ -159,6 +210,9 @@ async function checkShooting(page, calls, width) {
   assert.equal(await weekly.locator('.weekly-day').count(), 7);
   assert.equal(await weekly.locator('.weekly-day').first().getAttribute('data-weekly-date'), '2026-12-20');
   assert.equal(await weekly.locator('.gsm-start').getAttribute('data-weekly-date'), '2026-12-24');
+  const weeklyMoon = weekly.locator('[data-weekly-date="2026-12-24"] .moon-phase');
+  assert.equal(await weekly.locator('.moon-phase:visible').count(), 7);
+  assert.equal(await weeklyMoon.innerHTML(), await page.locator(calendarMoon('24')).innerHTML());
   assert.equal(await weekly.locator('.weekly-agreement').first().textContent(), '雨の確からしさ 高い（90%）');
   assert.equal(await weekly.locator('#weekly-rain-heading').textContent(), '降水確率＊');
   assert.equal(await weekly.locator('.overview-rain .forecast-note').count(), 0);
@@ -306,6 +360,7 @@ async function run(engine, width, options) {
     const { page, calls } = active;
     page.on('pageerror', (error) => pageErrors.push(error.message));
     await checkCalendar(page, calls, width);
+    await checkMoonViews(page, width);
     await checkShooting(page, calls, width);
     await checkRecords(page, calls, width);
     await checkMeteor(page, width);
@@ -332,7 +387,7 @@ async function run(engine, width, options) {
     await active.page.locator('.today-condition svg').waitFor();
     await screenshot(active.page, '#today-card', `rain-${width}`, 'feature2');
     await active.context.close();
-    console.log(`${engine.name()} ${width}px: existing UI, weekly forecast, model notes, print styles, glow, fog, warnings, rain and saved comparison OK`);
+    console.log(`${engine.name()} ${width}px: existing UI, weekly forecast, model notes, moon phases in light/dark/print, glow, fog, warnings, rain and saved comparison OK`);
   } catch (error) {
     await mkdir(failures, { recursive: true });
     if (active && !active.page.isClosed()) {

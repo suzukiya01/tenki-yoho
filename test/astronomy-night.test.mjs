@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bearingEndpoint, dailyAstronomy, moonAngle, moonlessNight, tokyoTime } from '../src/astronomy.ts';
+import { bearingEndpoint, dailyAstronomy, moonAngle, moonlessNight, moonSvg, tokyoTime } from '../src/astronomy.ts';
 import { historicalNightCloud } from '../src/hourly.ts';
 
 test('東京の出入り・方位と薄明の順序が暦計算と合う', () => {
@@ -28,6 +28,22 @@ test('新月の夜は日またぎの月なし時間を求め、満月では除�
   assert.deepEqual(moonlessNight('2027-06-19', point), []);
   assert.ok(bearingEndpoint(point, 0, 2)[0] > point.latitude);
   assert.ok(bearingEndpoint(point, 90, 2)[1] > point.longitude);
+});
+
+test('月相SVGは新月を黒、満月を白にし、満ちる月は右、欠ける月は左に光を描く', () => {
+  const newMoon = moonSvg('2026-12-09');
+  const fullMoon = moonSvg('2026-12-24');
+  assert.match(newMoon, /r="28" fill="#000"/);
+  assert.match(fullMoon, /r="28" fill="#fff"/);
+  for (const svg of [newMoon, fullMoon]) {
+    assert.doesNotMatch(svg, /<path/);
+    assert.match(svg, /fill="none" stroke="#7c7c7c" stroke-width="3"/);
+  }
+  for (const [date, outer, terminator] of [['12', 1, 0], ['17', 1, 0], ['22', 1, 1], ['27', 0, 0], ['31', 0, 1]]) {
+    const svg = moonSvg(`2026-12-${date}`);
+    assert.match(svg, /r="28" fill="#000"/);
+    assert.match(svg, new RegExp(`<path fill="#fff" d="M32 4 A28 28 0 0 ${outer} 32 60 A[\\d.]+ 28 0 0 ${terminator} 32 4Z"`));
+  }
 });
 
 test('夜間の過去平均雲量は日またぎの時間で重み付けし、欠測日を除く', () => {

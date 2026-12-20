@@ -112,7 +112,7 @@ function renderLegend(metric: Metric) {
     ${metric === 'sunny' || metric === 'rain' ? `<span class="legend-item"><i data-lucide="star"></i>${metric === 'rain' ? '雨になりやすい日' : '晴れやすい日'}</span>` : ''}
     <span class="legend-item"><span class="today-dot"></span>今日</span><span class="legend-item"><span class="weekend-dot saturday">土</span><span class="weekend-dot sunday">日・祝</span></span>
     <span>◎ 晴れやすい（${ratingRate}が月平均より${DAY_RATING_POINTS}ポイント以上${direction[0]}）<br>○ ふつう　▽ 崩れやすい（${ratingRate}が月平均より${DAY_RATING_POINTS}ポイント以上${direction[1]}）</span><span>↑↓ 直近10年の晴天率の変化</span>
-    <span>✧ 星空に向く夜</span><span class="legend-item shooting-legend">${meteorIcon} 流星群の極大（✧と重なる場合は極大前後）</span><span class="legend-item shooting-legend"><i data-lucide="camera"></i>撮影の記録</span><span>予報は最高／最低気温（℃）</span>
+    <span>月相は白が光、黒が影</span><span>✧ 星空に向く夜</span><span class="legend-item shooting-legend">${meteorIcon} 流星群の極大（✧と重なる場合は極大前後）</span><span class="legend-item shooting-legend"><i data-lucide="camera"></i>撮影の記録</span><span>予報は最高／最低気温（℃）</span>
     ${metric === 'temp' ? '<span>下段は平均最低気温（℃）</span>' : metric === 'sunny' || metric === 'rain' ? '<span>下段は平均最高／最低気温（℃）</span>' : ''}
     <p class="model-footnote">${modelFootnote}</p>`;
   renderIcons(legend);

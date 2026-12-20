@@ -70,9 +70,7 @@ a { color: inherit; text-underline-offset: 3px; }
 .hero-bottom { display: flex; align-items: center; gap: 12px; }
 .hero-moon { margin-left: auto; height: 132px; min-width: 224px; display: grid; justify-items: center; align-content: center; gap: 8px; color: #f6dc9c; text-align: center; }
 .hero-moon p { color: #e2e9f7; }
-.moon-phase { width: 64px; height: 64px; color: inherit; }
-.moon-phase circle { fill: transparent; stroke: currentColor; stroke-width: 2; }
-.moon-phase path { fill: currentColor; }
+.moon-phase { width: 64px; height: 64px; flex-shrink: 0; }
 @media (min-width: 768px) {
   .hero-top .moon-label { display: none; }
 }
@@ -164,6 +162,8 @@ a { color: inherit; text-underline-offset: 3px; }
 .weekly-day.gsm-start { border-left: 2px solid var(--action); }
 .weekly-transition { position: absolute; top: -23px; left: 0; white-space: nowrap; font-size: 11px; color: var(--muted); }
 .weekly-date { font-weight: 700; }
+.weekly-date-line { display: flex; align-items: flex-start; gap: 2px; }
+.weekly-date .moon-phase { width: 14px; height: 14px; margin-top: 2px; }
 .weekly-date small { display: block; }
 .overview-weather { display: flex; align-items: center; gap: 4px; font-weight: 700; flex-wrap: wrap; }
 .overview-temperatures { white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -274,9 +274,8 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .cell-marks .lucide { width: 12px; height: 12px; }
 .cell-marks .star { color: var(--sunny-text); fill: var(--accent); }
 .cell-marks .star svg { fill: var(--accent); }
-.cell-moon { height: 12px; margin-top: 4px; line-height: 1; }
-.cell-moon .moon-phase { width: 12px; height: 12px; }
-.cell-moon { display: flex; align-items: center; gap: 2px; }
+.cell-moon { height: 14px; margin-top: 4px; line-height: 1; display: flex; align-items: center; gap: 2px; }
+.cell-moon .moon-phase { width: 14px; height: 14px; }
 .meteor-icon { display: inline-block; width: 13px; height: 13px; flex: 0 0 auto; color: var(--strong); }
 .meteor-bonus { display: inline-grid; grid-template: 14px / 18px; align-items: start; line-height: 1; }
 .meteor-bonus .meteor-icon { grid-area: 1 / 1; justify-self: end; align-self: end; width: 11px; height: 11px; }
@@ -317,8 +316,8 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .detail-astro { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .detail-astro dt { color: var(--muted); font-size: 12px; font-weight: 700; }
 .detail-astro button, #view-directions { margin-top: 8px; }
-.detail-moon { display: flex; gap: 4px; align-items: center; }
-.detail-moon .moon-phase { height: 20px; width: 20px; flex-shrink: 0; }
+.moon-value { display: flex; gap: 4px; align-items: center; }
+.moon-value .moon-phase { height: 20px; width: 20px; }
 .detail-quote { background: var(--soft); padding: 8px 12px; border-radius: 8px; }
 .weather-strip, .strip-key { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; font-size: 12px; }
 .weather-strip span, .strip-key span { padding: 2px 4px; border-radius: 4px; }
@@ -606,11 +605,12 @@ dialog::backdrop { background: rgb(20 29 46 / 65%); }
   .cell.today { outline: 2px solid #111; }
   .candidate-day { border: 2px solid #111; }
   .gap-cell { border: 1px solid #ccc; }
-  .cell-top { min-height: 14px; height: 14px; grid-column: 1/-1; padding-right: 16px; }
+  .cell-top { min-height: 14px; height: 14px; grid-column: 1/-1; padding-right: 30px; }
   .date-part { display: flex; }
   .date-number { height: 14px; min-width: 18px; color: #111; line-height: 1; align-items: start; }
   .holiday-name { position: static; padding: 0; color: #111; background: transparent; white-space: normal; letter-spacing: normal; }
-  .holiday-short, .rating-label, .cell-moon, .photo-mark { display: none !important; }
+  .holiday-short, .rating-label, .cell-moon .meteor-mark, .photo-mark { display: none !important; }
+  .cell-moon { position: absolute; right: 18px; top: 2px; margin: 0; }
   .shooting-sources, .shooting-legend, .meteor-bonus .meteor-icon, .weekly-panel { display: none !important; }
   .cell-forecast .forecast-note, .calendar-legend .model-footnote { color: #555; font-size: 9px; }
   .cell.has-photo { padding-bottom: 2px; }
