@@ -11,6 +11,8 @@ const localFixtures = JSON.parse(await readFile('test/fixtures/feature-2-weather
 const local = !process.env.TENKI_URL;
 const root = process.env.TENKI_URL ?? 'http://127.0.0.1:4179/tenki-yoho/';
 const screenshots = process.env.TENKI_SCREENSHOTS;
+const fix5Screenshot = process.env.TENKI_FIX5_SCREENSHOT;
+const modelFootnote = '＊ 気象庁モデルにない値を別のモデルで補っています';
 const failures = path.resolve('browser-failures');
 if (screenshots) await mkdir(screenshots, { recursive: true });
 if (process.platform === 'win32') {
@@ -106,9 +108,19 @@ async function checkCalendar(page, calls, width) {
   assert.deepEqual(await page.locator('.today-temperatures strong').allTextContents(),
     [fixtures.forecast.daily.temperature_2m_max[0], fixtures.forecast.daily.temperature_2m_min[0]].map((temp) => `${Math.round(temp)}℃`));
   assert.match(await page.locator('#today-card .forecast-source').textContent(), /気象庁 MSM・GSM（Open-Meteo経由）.*取得/);
-  assert.equal(await page.locator('.today-measures > div').first().locator('.forecast-note').textContent(), '※気象庁モデル以外');
+  const todayProbability = page.locator('.today-measures > div').first();
+  assert.equal(await todayProbability.locator('dt').textContent(), '最大降水確率＊');
+  assert.equal(await todayProbability.locator('dd .forecast-note').count(), 0);
+  assert.deepEqual(await page.locator('#today-card .model-footnote:visible').allTextContents(), [modelFootnote]);
+  assert.equal(await page.locator('#today-content > :last-child').textContent(), modelFootnote);
   assert.equal(await page.locator('[data-date="2026-12-29"] .cell-forecast').count(), 1);
   assert.equal(await page.locator('[data-date="2026-12-30"] .cell-forecast').count(), 0);
+  await page.emulateMedia({ media: 'print' });
+  assert.equal(await page.locator('#weekly-forecast').isVisible(), false);
+  assert.equal(await page.locator('#today-card').isVisible(), false);
+  assert.equal(await page.locator('[data-date="2026-12-29"] .cell-forecast .forecast-note:visible').textContent(), '＊');
+  assert.deepEqual(await page.locator('#calendar-legend .model-footnote:visible').allTextContents(), [modelFootnote]);
+  await page.emulateMedia({ media: null });
   const temperatures = page.locator('.today-temperatures strong').first();
   assert.equal(await temperatures.evaluate((node) => getComputedStyle(node).fontSize), '28px');
   assert.ok((await temperatures.boundingBox()).y < (width === 390 ? 844 : 800));
@@ -148,6 +160,15 @@ async function checkShooting(page, calls, width) {
   assert.equal(await weekly.locator('.weekly-day').first().getAttribute('data-weekly-date'), '2026-12-20');
   assert.equal(await weekly.locator('.gsm-start').getAttribute('data-weekly-date'), '2026-12-24');
   assert.equal(await weekly.locator('.weekly-agreement').first().textContent(), '雨の確からしさ 高い（90%）');
+  assert.equal(await weekly.locator('#weekly-rain-heading').textContent(), '降水確率＊');
+  assert.equal(await weekly.locator('.overview-rain .forecast-note').count(), 0);
+  assert.equal(await weekly.locator('[data-weekly-date="2026-12-20"] .overview-weather .forecast-note').count(), 0);
+  assert.equal(await weekly.locator('[data-weekly-date="2026-12-22"] .overview-weather .forecast-note').textContent(), '＊');
+  assert.deepEqual(await weekly.locator('.forecast-note').allTextContents(),
+    Array(await weekly.locator('.forecast-note').count()).fill('＊'));
+  assert.deepEqual(await weekly.locator('.model-footnote:visible').allTextContents(), [modelFootnote]);
+  assert.equal(await weekly.locator(':scope > :last-child').textContent(), modelFootnote);
+  if (fix5Screenshot && width === 390) await weekly.screenshot({ path: fix5Screenshot, animations: 'disabled' });
   await page.locator('#today-warnings .warning-band').waitFor();
   assert.match(await page.locator('#today-warnings .warning-band').textContent(), /大雨警報/);
   assert.match(await page.locator('#today-warnings .advisory-band').textContent(), /雷注意報/);
@@ -184,7 +205,10 @@ async function checkShooting(page, calls, width) {
   await page.locator('#day-dialog .forecast-confidence').waitFor();
   assert.equal(await page.locator('#day-dialog .forecast-confidence span').textContent(), '雨の確からしさ：高い（メンバーの90%が雨）');
   assert.equal(await page.locator('#day-dialog .forecast-confidence small').textContent(), '確からしさ：米国GFSアンサンブルによる目安');
-  assert.match(await page.locator('#day-dialog .detail-forecast').textContent(), /雨.*100%※気象庁モデル以外/s);
+  const detail = page.locator('#day-content');
+  assert.match(await detail.locator('.detail-forecast').textContent(), /雨.*最大降水確率＊ 100%/s);
+  assert.deepEqual(await detail.locator('.model-footnote:visible').allTextContents(), [modelFootnote]);
+  assert.equal(await detail.locator(':scope > :last-child').textContent(), modelFootnote);
   assert.equal(calls.air, 1);
   assert.equal(calls.ensemble, 1);
   assert.equal(calls.local, 1);
@@ -308,7 +332,7 @@ async function run(engine, width, options) {
     await active.page.locator('.today-condition svg').waitFor();
     await screenshot(active.page, '#today-card', `rain-${width}`, 'feature2');
     await active.context.close();
-    console.log(`${engine.name()} ${width}px: existing UI, weekly forecast, glow, fog, warnings, rain and saved comparison OK`);
+    console.log(`${engine.name()} ${width}px: existing UI, weekly forecast, model notes, print styles, glow, fog, warnings, rain and saved comparison OK`);
   } catch (error) {
     await mkdir(failures, { recursive: true });
     if (active && !active.page.isClosed()) {

@@ -1,10 +1,10 @@
-import { bestLocation, comparisonDates, dateLabel, overviewForecast, statsForDates } from './forecast-overview.ts';
+import { bestLocation, comparisonDates, dateLabel, overviewForecast, probabilityHeading, statsForDates } from './forecast-overview.ts';
 import type { ForecastIndex } from './forecast-overview.ts';
 import { fetchWithTimeout } from './network.ts';
 import type { Place, SavedPlace } from './places.ts';
 import { indexDailyWeather } from './statistics.ts';
 import type { StatisticsOptions } from './statistics.ts';
-import { element, renderIcons } from './ui.ts';
+import { element, modelFootnote, renderIcons } from './ui.ts';
 import { loadArchive, loadForecast } from './weather-data.ts';
 
 export const SAVE_LIMIT = 10;
@@ -13,6 +13,10 @@ type Options = Required<StatisticsOptions> & { today: string; now: Date; period:
 let generation = 0;
 
 function renderRows(body: HTMLTableSectionElement, rows: Row[], dates: string[], options: Options) {
+  const rainHeading = element('comparison-rain-heading');
+  const forecasts = rows.flatMap((row) => dates.map((date) => row.forecasts[date]));
+  rainHeading.hidden = !forecasts.some(Boolean);
+  rainHeading.innerHTML = probabilityHeading(forecasts);
   const leaders = dates.map((date) => bestLocation(rows.map((row) => ({
     forecast: row.forecasts[date], rate: row.stats.get(date)?.sunnyRate,
   })), options.sunshineThreshold));
@@ -52,6 +56,7 @@ export async function openSavedComparison(places: SavedPlace[], options: Options
   const active = () => generation === request && dialog.open;
   const status = element('saved-comparison-status');
   const table = element<HTMLTableElement>('saved-comparison-table');
+  element('comparison-model-source').textContent = modelFootnote;
   const dates = comparisonDates(options.today);
   const labels = ['今日', '明日', 'あさって', '次の土曜', '次の日曜'];
   const rows: Row[] = places.slice(0, SAVE_LIMIT).map((place) => ({ place, forecasts: {}, stats: new Map(), pending: true }));

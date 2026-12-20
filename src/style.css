@@ -102,6 +102,7 @@ a { color: inherit; text-underline-offset: 3px; }
 .bubble { position: relative; padding: 12px 16px; border-radius: 12px 12px 12px 4px; background: #f7f3e8; color: #2b2b2b; font-size: 16px; font-weight: 700; }
 .bubble::before { content: ""; position: absolute; left: -8px; bottom: 8px; width: 12px; height: 12px; background: #f7f3e8; clip-path: polygon(0 100%, 100% 0, 100% 100%); }
 .today-weather { color: #e2e9f7; font-size: 12px; padding: 4px 4px 0; overflow-wrap: anywhere; }
+.today-weather .forecast-note { color: inherit; }
 
 .main-content { display: grid; gap: 16px; padding-block: 24px 16px; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; min-width: 0; }
@@ -140,7 +141,10 @@ a { color: inherit; text-underline-offset: 3px; }
 .meteor-detail p.muted { font-size: 12px; }
 .forecast-confidence { display: grid; gap: 2px; }
 .forecast-source { display: flex; flex-wrap: wrap; column-gap: 12px; margin-top: 4px; font-size: 11px; color: var(--muted); }
-.forecast-note { display: block; font-size: 10px; font-weight: 400; color: var(--muted); line-height: 1.25; }
+.forecast-note, .model-footnote { font-size: 11px; font-weight: 400; color: var(--muted); }
+.model-footnote { display: none; margin-top: 4px; }
+:is(.today-card, .weekly-panel, #day-content, .calendar-panel, #saved-comparison-dialog):has(.forecast-note:not(.shooting-today:not([open]) .forecast-note)) .model-footnote { display: block; }
+.calendar-legend .model-footnote { flex-basis: 100%; margin-top: 0; }
 .local-shooting { margin-bottom: 8px; }
 .glow-rating { display: flex; flex-wrap: wrap; column-gap: 16px; }
 .glow-rating > span, .fog-rating { white-space: normal; }
@@ -154,6 +158,7 @@ a { color: inherit; text-underline-offset: 3px; }
 .today-rain { background: var(--sat-bg); color: var(--sat); }
 
 .weekly-panel { padding: 16px 24px; }
+.weekly-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .weekly-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin: 30px 0 6px; }
 .weekly-day { position: relative; display: grid; align-content: start; justify-items: start; text-align: left; min-width: 0; padding: 8px; gap: 4px; font-size: 13px; }
 .weekly-day.gsm-start { border-left: 2px solid var(--action); }
@@ -178,7 +183,6 @@ a { color: inherit; text-underline-offset: 3px; }
 #saved-comparison-table td > .overview-weather { display: flex; }
 .best-location { background: var(--sat-bg); }
 .best-location-label { display: block; color: var(--sat); font-size: 11px; }
-.cell-forecast .forecast-note { letter-spacing: 0; overflow-wrap: anywhere; }
 .record-menu p { font-size: 12px; }
 .record-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .photo-record form { display: grid; gap: 8px; }
@@ -607,7 +611,8 @@ dialog::backdrop { background: rgb(20 29 46 / 65%); }
   .date-number { height: 14px; min-width: 18px; color: #111; line-height: 1; align-items: start; }
   .holiday-name { position: static; padding: 0; color: #111; background: transparent; white-space: normal; letter-spacing: normal; }
   .holiday-short, .rating-label, .cell-moon, .photo-mark { display: none !important; }
-  .shooting-sources, .shooting-legend, .meteor-bonus .meteor-icon, .forecast-note, .weekly-panel { display: none !important; }
+  .shooting-sources, .shooting-legend, .meteor-bonus .meteor-icon, .weekly-panel { display: none !important; }
+  .cell-forecast .forecast-note, .calendar-legend .model-footnote { color: #555; font-size: 9px; }
   .cell.has-photo { padding-bottom: 2px; }
   .holiday-full, .rating .rating-sign { display: inline; }
   .main-value, .paired-values { grid-column: 1/-1; }

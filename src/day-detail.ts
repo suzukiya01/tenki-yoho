@@ -10,7 +10,7 @@ import type { DailyWeather, HourlyWeather } from './open-meteo.ts';
 import type { Place } from './places.ts';
 import { calendarMonth, classifyWeather, compareSunshinePeriods, sampleDateKeys, sunshineRatio, wilsonInterval } from './statistics.ts';
 import type { YearRange } from './statistics.ts';
-import { element, forecastNote, textStatus } from './ui.ts';
+import { element, forecastNote, modelFootnote, textStatus } from './ui.ts';
 import { fetchWithLimit, forecastWeather, forecastWeatherFields, loadHourlyMonth } from './weather-data.ts';
 import type { CalendarForecast } from './weather-data.ts';
 import { googleCalendarLink } from './share.ts';
@@ -65,7 +65,7 @@ export function openDayDetail(detail: Detail) {
     <p class="detail-quote"></p>
     ${forecast ? `<section class="detail-forecast"><h3>予報</h3><div class="detail-factors"><span><strong>${predictedWeather ?? '—'}</strong>${predictedWeather ? forecastNote(forecast, ...forecastWeatherFields(forecast)) : ''}</span>
       <span>最高／最低 <strong>${measurement(forecast.high, '℃')}／${measurement(forecast.low, '℃')}</strong>${forecastNote(forecast, 'high', 'low')}</span>
-      <span>最大降水確率 <strong>${measurement(forecast.precipitationProbability, '%')}</strong>${forecastNote(forecast, 'precipitationProbability')}</span>
+      <span><span>最大降水確率${forecastNote(forecast, 'precipitationProbability')}</span> <strong>${measurement(forecast.precipitationProbability, '%')}</strong></span>
       <span>降水量 <strong>${measurement(forecast.precipitation, 'mm')}</strong>${forecastNote(forecast, 'precipitation')}</span></div></section>` : ''}
     <section class="shooting-detail"><h3>撮影の見込み</h3>${shootingAstronomy(date, place, elevation, night, astronomy)}
       <div class="local-shooting" hidden></div><p class="distant-view" hidden></p><p class="forecast-confidence" hidden></p></section>
@@ -87,7 +87,8 @@ export function openDayDetail(detail: Detail) {
     </dl><button type="button" id="view-directions">方角を地図で見る</button></section>
     <section><h3>星空に向く夜</h3><p>月の沈み〜薄明の始まり（日没後、月が地平線下の時間帯）</p><p>${atNight.length ? atNight.map((window) => windowText(window, date)).join('／') : '該当する時間帯なし'}</p><p id="night-cloud" class="muted">${atNight.length ? '過去の雲量を確認しています。' : ''}</p></section>
     <section><h3>10年と30年の晴天率</h3><p>過去10年 <strong>${rate(comparison.tenYearRate)}</strong>　過去30年 <strong>${rate(comparison.thirtyYearRate)}</strong>${comparison.trend ? `　${comparison.trend}` : ''}</p></section>
-    <a id="add-calendar" class="action-link" target="_blank" rel="noopener noreferrer">Googleカレンダーに追加</a>`;
+    <a id="add-calendar" class="action-link" target="_blank" rel="noopener noreferrer">Googleカレンダーに追加</a>
+    <p class="model-footnote">${modelFootnote}</p>`;
   node.querySelector('.detail-place')!.textContent = place.name;
   node.querySelector('.detail-quote')!.textContent = character.line;
   const today = todayInTokyo();

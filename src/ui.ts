@@ -22,8 +22,10 @@ export function forecastNote(forecast: CalendarForecast | undefined, ...fields: 
 }
 
 export function modelNote(supplemented: boolean) {
-  return supplemented ? '<small class="forecast-note">※気象庁モデル以外</small>' : '';
+  return supplemented ? '<small class="forecast-note">＊</small>' : '';
 }
+
+export const modelFootnote = '＊ 気象庁モデルにない値を別のモデルで補っています';
 
 const weatherIcons = { 晴れ: 'sun', くもり: 'cloud', 雨: 'cloud-rain', 雪: 'snowflake' } as const;
 export function weatherIcon(weather: ForecastWeather | null) {

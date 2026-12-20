@@ -5,7 +5,7 @@ import type { Place } from './places.ts';
 import { forecastConfidence, loadEnsemble } from './shooting-weather.ts';
 import { calendarMonth } from './statistics.ts';
 import type { StatisticsOptions, YearRange } from './statistics.ts';
-import { element, forecastNote, renderIcons, weatherIcon } from './ui.ts';
+import { element, forecastNote, modelFootnote, modelNote, renderIcons, weatherIcon } from './ui.ts';
 import { forecastWeather, forecastWeatherFields } from './weather-data.ts';
 import type { CalendarForecast } from './weather-data.ts';
 
@@ -40,9 +40,13 @@ export function dateLabel(date: string) {
 export function overviewForecast(record: CalendarForecast | undefined, threshold: number) {
   if (!record) return '';
   const weather = forecastWeather(record, threshold);
-  return `<span class="overview-weather">${weatherIcon(weather)}${weather ?? '—'}${weather ? forecastNote(record, ...forecastWeatherFields(record)) : ''}</span>
+  return `<span class="overview-weather">${weatherIcon(weather)}<span>${weather ?? '—'}${weather ? forecastNote(record, ...forecastWeatherFields(record)) : ''}</span></span>
     <span class="overview-temperatures">${record.high ?? '—'}／${record.low ?? '—'}℃${forecastNote(record, 'high', 'low')}</span>
-    <span class="overview-rain">降水 ${record.precipitationProbability == null ? '—' : `${record.precipitationProbability}%`}${forecastNote(record, 'precipitationProbability')}</span>`;
+    <span class="overview-rain">降水 ${record.precipitationProbability == null ? '—' : `${record.precipitationProbability}%`}</span>`;
+}
+
+export function probabilityHeading(forecasts: (CalendarForecast | undefined)[]) {
+  return `降水確率${modelNote(forecasts.some((forecast) => forecast?.fallback.includes('precipitationProbability')))}`;
 }
 
 export function confidenceCredit() { return '確からしさ：米国GFSアンサンブルによる目安'; }
@@ -55,6 +59,8 @@ export function renderWeekly(today: string, place: Place, forecasts: ForecastInd
   panel.hidden = !dates.length;
   credit.hidden = true;
   if (!dates.length) { grid.replaceChildren(); return; }
+  element('weekly-rain-heading').innerHTML = probabilityHeading(dates.map((date) => forecasts[date]));
+  element('weekly-model-source').textContent = modelFootnote;
   const stats = statsForDates(dates, index, years, settings);
   const boundary = dates.find((date) => date >= addDays(today, 5));
   grid.innerHTML = dates.map((date) => {

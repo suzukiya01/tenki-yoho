@@ -39,8 +39,10 @@
         <div id="today-content"><h2 id="today-title">今日</h2></div>
       </section>
       <section id="weekly-forecast" class="panel weekly-panel" aria-labelledby="weekly-title" hidden>
-        <h2 id="weekly-title">週間予報</h2><div id="weekly-days" class="weekly-days"></div>
+        <div class="weekly-heading"><h2 id="weekly-title">週間予報</h2><p id="weekly-rain-heading" class="notice-source"></p></div>
+        <div id="weekly-days" class="weekly-days"></div>
         <p id="weekly-confidence-source" class="notice-source" hidden></p>
+        <p id="weekly-model-source" class="model-footnote"></p>
       </section>
       <section class="panel location" aria-labelledby="place-title">
         <div class="location-heading">
@@ -176,10 +178,12 @@
     <dialog id="saved-comparison-dialog" aria-labelledby="saved-comparison-title">
       <div class="map-heading"><h2 id="saved-comparison-title">保存地点を比べる</h2><form method="dialog"><button type="submit" aria-label="保存地点の比較を閉じる"><i data-lucide="x"></i></button></form></div>
       <p id="saved-comparison-status" class="muted"></p>
+      <p id="comparison-rain-heading" class="notice-source" hidden></p>
       <p class="comparison-scroll-hint muted">横にスクロールすると残りの日付を見られます。</p>
       <div class="saved-comparison-scroll" tabindex="0" aria-label="保存地点の比較表">
         <table id="saved-comparison-table"><thead></thead><tbody></tbody></table>
       </div>
+      <p id="comparison-model-source" class="model-footnote"></p>
     </dialog>
     <dialog id="day-dialog" aria-labelledby="day-title">
       <div class="sheet-grip" aria-hidden="true"></div>

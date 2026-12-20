@@ -2,7 +2,7 @@ import { addDays, dateKey, weekday } from './dates.ts';
 import { japaneseHolidays } from './holidays.ts';
 import { calendarMonth, compareSunshinePeriods, DAY_RATING_POINTS, monthlySummaries } from './statistics.ts';
 import type { DailyWeather } from './open-meteo.ts';
-import { element, forecastNote, renderIcons } from './ui.ts';
+import { element, forecastNote, modelFootnote, renderIcons } from './ui.ts';
 import { moonSvg } from './astronomy.ts';
 import { forecastWeather, forecastWeatherFields } from './weather-data.ts';
 import type { CalendarForecast } from './weather-data.ts';
@@ -88,7 +88,7 @@ function renderDays(index: DailyIndex, data: Month, comparison: Month | undefine
       other ? `地点2 ${otherValue}` : '', temperature && !other ? (metric === 'temp' ? `平均最低 ${sub}` : `平均最高／最低 ${sub}℃`) : '', rating, trend ? trendText : '',
       starred ? '上位3日' : '', night ? '星空に向く夜' : '', bonus ? '流星群の極大前後' : '',
       ...meteors.map(({ name }) => `${name}の極大`), recorded ? '撮影の記録あり' : '',
-      ...forecast.map(({ value, note }) => value + (note ? '（気象庁モデル以外を含む）' : '')), `${day.sampleCount}サンプル`,
+      ...forecast.map(({ value, note }) => value + (note ? '（別モデルの補完値を含む）' : '')), `${day.sampleCount}サンプル`,
     ].filter(Boolean).join('、');
     return `<button type="button" aria-label="${label}" class="cell${holiday ? ' has-holiday' : ''}${date === today ? ' today' : ''}${loading ? ' skeleton' : ''}${settings.filtered.has(date) ? ' candidate-day' : ''}${other ? ' paired-cell' : ''}${recorded ? ' has-photo' : ''}" data-date="${date}" data-mode="${metric}" data-level="${colorLevel(metric, value)}">
       <span class="cell-top"><span class="date-part ${weekend}"><span class="date-number">${day.day}</span>${holiday ? `<span class="holiday-name"><span class="holiday-full">${holiday}</span><span class="holiday-short">${[...holiday].slice(0, 4).join('')}</span></span>` : ''}</span>
@@ -113,7 +113,8 @@ function renderLegend(metric: Metric) {
     <span class="legend-item"><span class="today-dot"></span>今日</span><span class="legend-item"><span class="weekend-dot saturday">土</span><span class="weekend-dot sunday">日・祝</span></span>
     <span>◎ 晴れやすい（${ratingRate}が月平均より${DAY_RATING_POINTS}ポイント以上${direction[0]}）<br>○ ふつう　▽ 崩れやすい（${ratingRate}が月平均より${DAY_RATING_POINTS}ポイント以上${direction[1]}）</span><span>↑↓ 直近10年の晴天率の変化</span>
     <span>✧ 星空に向く夜</span><span class="legend-item shooting-legend">${meteorIcon} 流星群の極大（✧と重なる場合は極大前後）</span><span class="legend-item shooting-legend"><i data-lucide="camera"></i>撮影の記録</span><span>予報は最高／最低気温（℃）</span>
-    ${metric === 'temp' ? '<span>下段は平均最低気温（℃）</span>' : metric === 'sunny' || metric === 'rain' ? '<span>下段は平均最高／最低気温（℃）</span>' : ''}`;
+    ${metric === 'temp' ? '<span>下段は平均最低気温（℃）</span>' : metric === 'sunny' || metric === 'rain' ? '<span>下段は平均最高／最低気温（℃）</span>' : ''}
+    <p class="model-footnote">${modelFootnote}</p>`;
   renderIcons(legend);
 }
 
