@@ -419,13 +419,15 @@ locate.addEventListener('click', async () => {
   }
 });
 
+let selectedMapDay: string | undefined;
 element('pick-map').addEventListener('click', async () => {
   const button = element<HTMLButtonElement>('pick-map');
   button.disabled = true;
   try {
     const { openMapPicker } = await import('./map-picker.ts');
     button.disabled = false;
-    await openMapPicker(place, setPlace, today, archive?.elevation ?? 0);
+    await openMapPicker(place, setPlace, selectedMapDay ?? today, archive?.elevation ?? 0, { threshold: weatherOptions().sunshineThreshold,
+      known: { place, index, forecasts, lastYear: archive?.lastYear ?? historyRange(10, now).lastYear } });
   } catch {
     textStatus(element('location-error'), '地図を開けませんでした。');
   } finally {
@@ -546,6 +548,7 @@ element('compare-stop').addEventListener('click', () => {
 });
 
 function openDate(date: string) {
+  selectedMapDay = date;
   const years = displayedYears();
   const shareUrl = linkForCurrentView();
   const pair = compared;
@@ -553,11 +556,11 @@ function openDate(date: string) {
     function member(side: 0 | 1): Parameters<typeof openDayDetail>[0] {
       const entry = pair![side];
       return { date, place: entry.place, index: entry.index, elevation: entry.archive.elevation ?? 0, years, shareUrl,
-        useRainRating: metric === 'rain', forecast: entry.forecasts[date], ...weatherOptions(), alternate: () => member(side === 0 ? 1 : 0) };
+        useRainRating: metric === 'rain', forecast: entry.forecasts[date], forecasts: entry.forecasts, ...weatherOptions(), alternate: () => member(side === 0 ? 1 : 0) };
     }
     openDayDetail(member(0));
   } else openDayDetail({ date, place, index, years, shareUrl, useRainRating: metric === 'rain',
-    forecast: forecasts[date], elevation: archive?.elevation ?? 0, ...weatherOptions() });
+    forecast: forecasts[date], forecasts, elevation: archive?.elevation ?? 0, ...weatherOptions() });
 }
 
 element('calendar-days').addEventListener('click', (event) => {

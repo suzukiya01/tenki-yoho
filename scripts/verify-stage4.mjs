@@ -148,7 +148,7 @@ try {
     await page.locator('.leaflet-tile-loaded').first().waitFor({ timeout: 18000 });
     const labels = page.locator('.direction-label');
     assert.equal(await labels.count(), 4);
-    assert.ok((await labels.allTextContents()).some((text) => text === '日の出 61°'));
+    assert.ok((await labels.allTextContents()).some((text) => /^日の出 \d{2}:\d{2} 61°$/.test(text)));
     assert.equal(await page.locator('.leaflet-control-attribution').evaluate((node) => getComputedStyle(node).backgroundColor), 'rgb(34, 42, 55)');
     await capture(page, width, 'map', false);
     await page.keyboard.press('Escape');

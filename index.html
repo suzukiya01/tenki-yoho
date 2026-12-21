@@ -167,8 +167,29 @@
 
     <dialog id="map-dialog" aria-labelledby="map-title">
       <div class="map-heading"><h2 id="map-title">地図で地点を選ぶ</h2><button id="close-map" type="button" aria-label="地図を閉じる" autofocus><i data-lucide="x"></i></button></div>
+      <div class="map-date-tools">
+        <div class="map-date-nav">
+          <button id="map-prev-day" type="button" aria-label="地図を前日にする"><i data-lucide="chevron-left"></i></button>
+          <time id="map-date" aria-live="polite"></time>
+          <button id="map-next-day" type="button" aria-label="地図を翌日にする"><i data-lucide="chevron-right"></i></button>
+        </div>
+        <label><input id="map-show-directions" type="checkbox" checked> 方位線</label>
+      </div>
       <div id="map-canvas" aria-label="地点選択の地図"></div>
       <div id="map-directions" class="map-directions"></div>
+      <div class="map-aim-tools"><p class="muted">長押し・右クリックでねらう場所を設定</p><button id="aim-map-center" type="button">地図の中央をねらう</button></div>
+      <section id="map-target" aria-labelledby="map-target-title" hidden>
+        <div class="map-heading"><h3 id="map-target-title">ねらう場所</h3><button id="clear-map-target" type="button" aria-label="ねらう場所を消す"><i data-lucide="x"></i></button></div>
+        <dl id="target-info"></dl>
+        <p id="target-notice" class="muted" role="status" hidden></p>
+        <div class="alignment-controls"><button id="search-alignments" type="button" class="primary" disabled>太陽や月が重なる日を探す</button>
+          <button id="stop-alignments" type="button" hidden>中止</button></div>
+        <progress id="alignment-progress" max="100" value="0" aria-label="探索の進み具合" hidden></progress>
+        <h3 id="alignment-heading" hidden></h3>
+        <p id="alignment-status" class="muted" role="status" hidden></p>
+        <ol id="alignment-results" aria-label="太陽や月が重なる日"></ol>
+        <p id="alignment-model-source" class="notice-source" hidden></p>
+      </section>
       <div id="map-selection" class="map-selection">
         <div aria-live="polite"><p id="pin-coordinates"></p><p id="pin-address"></p></div>
         <div class="map-buttons"><button id="center-pin" type="button">地図の中央にピン</button><button id="confirm-pin" type="button" class="primary" disabled>この地点で表示</button></div>

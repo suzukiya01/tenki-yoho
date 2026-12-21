@@ -56,11 +56,11 @@ export function bearingLabel(degrees: number) {
   return `${compass[Math.round(degrees / 22.5) % 16]} ${Math.round(degrees) % 360}°`;
 }
 
-export function observerSky(point: Coordinates, elevation: number) {
+export function observerSky(point: Coordinates, elevation: number, refraction: 'normal' | '' = '') {
   const observer = new Observer(point.latitude, point.longitude, elevation);
   return (instant: number) => ({
-    sun: horizontal(Body.Sun, instant, observer, ''),
-    moon: horizontal(Body.Moon, instant, observer, ''),
+    sun: horizontal(Body.Sun, instant, observer, refraction),
+    moon: horizontal(Body.Moon, instant, observer, refraction),
   });
 }
 

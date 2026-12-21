@@ -1,7 +1,7 @@
 import { addDays } from './dates.ts';
 import { dateLabel, statsForDates } from './forecast-overview.ts';
 import type { ForecastIndex, WeatherIndex } from './forecast-overview.ts';
-import { calendarEvent } from './icalendar.ts';
+import { downloadCalendarEvent } from './icalendar.ts';
 import { findPhotoOpportunities, opportunityKinds, opportunityTime } from './photo-opportunities.ts';
 import type { PhotoOpportunity } from './photo-opportunities.ts';
 import type { Place } from './places.ts';
@@ -89,15 +89,9 @@ list.addEventListener('click', (event) => {
   }
   const { event: entry, sunny, predicted } = item;
   const { name, latitude, longitude } = options.place;
-  const data = calendarEvent({
+  downloadCalendarEvent(`tenki-yoho-${entry.date}-${entry.kind}.ics`, {
     uid: `${entry.kind}-${entry.start}-${latitude}-${longitude}@tenki-yoho`,
     title: entry.title, location: name, description: [entry.note, sunny, predicted].filter(Boolean).join('\n'),
     start: entry.start, end: entry.end,
   });
-  const href = URL.createObjectURL(new Blob([data], { type: 'text/calendar;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = href;
-  link.download = `tenki-yoho-${entry.date}-${entry.kind}.ics`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(href), 30_000);
 });

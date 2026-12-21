@@ -33,3 +33,12 @@ export function calendarEvent({ uid, title, location, description, start, end }:
     'END:VEVENT', 'END:VCALENDAR', '',
   ].map(fold).join(eol);
 }
+
+export function downloadCalendarEvent(filename: string, options: Parameters<typeof calendarEvent>[0]) {
+  const href = URL.createObjectURL(new Blob([calendarEvent(options)], { type: 'text/calendar;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = href;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(href), 30_000);
+}

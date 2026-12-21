@@ -16,6 +16,7 @@ const fix6Screenshots = process.env.TENKI_FIX6_SCREENSHOTS;
 const feature3Screenshots = process.env.TENKI_FEATURE3_SCREENSHOTS;
 const fix7Screenshot = process.env.TENKI_FIX7_SCREENSHOT;
 const feature4Screenshots = process.env.TENKI_FEATURE4_SCREENSHOTS;
+const feature5Screenshots = process.env.TENKI_FEATURE5_SCREENSHOTS;
 const modelFootnote = '＊ 気象庁モデルにない値を別のモデルで補っています';
 const failures = path.resolve('browser-failures');
 if (screenshots) await mkdir(screenshots, { recursive: true });
@@ -522,6 +523,120 @@ async function checkNightForecasts({ context, page }, width, date) {
   assert.equal(await weekly.isVisible(), false);
 }
 
+async function checkMapAlignment({ context, page }, width) {
+  const takao = { latitude: 35.62512, longitude: 139.24362, name: '高尾山山頂' };
+  const fuji = { latitude: 35.360625, longitude: 138.727363 };
+  let failElevation = false;
+  await context.route('https://cyberjapandata2.gsi.go.jp/general/dem/scripts/getelevation.php?**', (route) => {
+    const { searchParams } = new URL(route.request().url());
+    const height = Number(searchParams.get('lon')) < 139 ? 3774.8 : 598.1;
+    return route.fulfill({ json: { elevation: failElevation ? '-----' : height }, headers: { 'access-control-allow-origin': '*' } });
+  });
+  if (feature5Screenshots) await context.route('https://cyberjapandata.gsi.go.jp/xyz/pale/**', (route) => route.continue());
+  const capture = async (name) => {
+    if (feature5Screenshots && width === 390) {
+      await mapDialog.screenshot({ path: path.join(feature5Screenshots, `feature5-${name}-390.png`), animations: 'disabled' });
+    }
+  };
+  await page.goto(sharedLink(root, { place: takao, year: 2026, month: 12, metric: 'sunny', period: 10, smoothing: false, threshold: 40 }));
+  await ready(page);
+  await page.locator('[data-date="2026-12-22"]').click();
+  await page.locator('#day-close').click();
+  await page.locator('#pick-map').click();
+  const mapDialog = page.locator('#map-dialog');
+  const canvas = mapDialog.locator('#map-canvas');
+  const legend = mapDialog.locator('#map-directions');
+  await canvas.waitFor();
+  assert.equal(await page.locator('#map-date').getAttribute('datetime'), '2026-12-22');
+  assert.equal(await canvas.locator('.daily-bearing.rises').count(), 2);
+  assert.equal(await canvas.locator('.daily-bearing.sets[stroke-dasharray]').count(), 2);
+  assert.match(await canvas.locator('.direction-label').allTextContents().then((entries) => entries.join(' ')), /日の入り \d{2}:\d{2} \d+°/);
+  const firstLegend = await legend.textContent();
+  await page.locator('#map-next-day').click();
+  assert.equal(await page.locator('#map-date').getAttribute('datetime'), '2026-12-23');
+  assert.notEqual(await legend.textContent(), firstLegend);
+  await page.locator('#map-prev-day').click();
+  await page.locator('#map-show-directions').uncheck();
+  assert.equal(await canvas.locator('.daily-bearing').count(), 0);
+  await page.locator('#map-show-directions').check();
+  if (feature5Screenshots && width === 390) await canvas.locator('.leaflet-tile-loaded').first().waitFor({ timeout: 15000 });
+  await capture('direction-lines');
+
+  for (let zoom = 12; zoom >= 8; zoom--) {
+    await canvas.locator('.leaflet-control-zoom-out').click();
+    await canvas.locator(`img[src*="/pale/${zoom}/"]`).first().waitFor({ state: 'attached' });
+  }
+  const projected = ({ latitude, longitude }) => {
+    const lat = latitude * Math.PI / 180;
+    const scale = 256 * (2 ** 8);
+    return [scale * (longitude + 180) / 360, scale * (1 - Math.log(Math.tan(lat) + 1 / Math.cos(lat)) / Math.PI) / 2];
+  };
+  const origin = projected(takao);
+  const target = projected(fuji);
+  const marker = await canvas.locator('.pin-icon').boundingBox();
+  const bounds = await canvas.boundingBox();
+  const point = { x: marker.x + 14 + target[0] - origin[0], y: marker.y + 30 + target[1] - origin[1] };
+  const aim = async (at) => {
+    if (width === 390) {
+      const init = { clientX: at.x, clientY: at.y, pointerType: 'touch', pointerId: 42, isPrimary: true, bubbles: true };
+      await canvas.dispatchEvent('pointerdown', init);
+      await page.locator('#map-target').waitFor();
+      await canvas.dispatchEvent('pointerup', init);
+    } else {
+      const box = await canvas.boundingBox();
+      await canvas.click({ position: { x: at.x - box.x, y: at.y - box.y }, button: 'right' });
+    }
+  };
+  assert.ok(point.x > bounds.x && point.x < bounds.x + bounds.width && point.y > bounds.y && point.y < bounds.y + bounds.height);
+  await aim(point);
+  const findButton = page.locator('#search-alignments');
+  await page.waitForFunction(() => !document.getElementById('search-alignments').disabled);
+  const geometry = await page.locator('#target-info').textContent();
+  assert.ok(Math.abs(Number(geometry.match(/距離(\d+\.\d) km/)?.[1]) - 55.2) < 1);
+  assert.match(geometry, /西南西 23[789]°.*598\.1 m.*3774\.8 m.*3176\.7 m.*3\.\d{2}°/s);
+  assert.equal(await canvas.locator('.aim-point').count(), 1);
+  if (feature5Screenshots && width === 390) await canvas.locator('.leaflet-tile-loaded').first().waitFor({ timeout: 15000 });
+  await mapDialog.evaluate((node) => { node.scrollTop = 0; });
+  await capture('target-geometry');
+
+  await findButton.click();
+  await page.locator('#stop-alignments').click();
+  assert.match(await page.locator('#alignment-status').textContent(), /中止/);
+  await findButton.click();
+  const results = page.locator('#alignment-results > li');
+  const solstice = results.filter({ hasText: /2026\/12\/22.*太陽・沈む/s });
+  await solstice.waitFor({ timeout: 85000 });
+  assert.match(await solstice.textContent(), /16:1[0-4].*過去10年の晴天率 \d+%.*予報/s);
+  assert.ok(await results.filter({ hasText: /月・.*輝面比/ }).count());
+  await mapDialog.evaluate((node) => { node.scrollTop = document.getElementById('alignment-heading').offsetTop - 12; });
+  await capture('alignment-results');
+
+  const downloading = page.waitForEvent('download');
+  await solstice.getByRole('button', { name: /カレンダーに追加/ }).click();
+  const download = await downloading;
+  assert.equal(download.suggestedFilename(), 'tenki-yoho-2026-12-22-sun.ics');
+  const ics = await readFile(await download.path(), 'utf8');
+  assert.match(ics, /SUMMARY:太陽がねらう場所に重なる\r\nLOCATION:高尾山山頂/);
+  await solstice.locator('.opportunity-row').click();
+  await page.locator('#day-dialog').waitFor();
+  assert.equal(await page.locator('#day-title').textContent(), '2026年12月22日');
+  await page.locator('#view-directions').click();
+  await page.locator('#day-dialog').waitFor({ state: 'hidden' });
+  assert.equal(await canvas.locator('.alignment-bearing').count(), 1);
+  assert.match(await legend.locator('.map-alignment-line').textContent(), /太陽（重なり） 16:1[0-4] 238°/);
+  await page.locator('#clear-map-target').click();
+  assert.equal(await canvas.locator('.aim-point').count(), 0);
+  failElevation = true;
+  await canvas.scrollIntoViewIfNeeded();
+  const fresh = await canvas.boundingBox();
+  await aim({ x: fresh.x + fresh.width * .65, y: fresh.y + fresh.height * .56 });
+  await page.locator('#target-notice').filter({ hasText: '標高を取得できなかった' }).waitFor();
+  assert.equal(await page.locator('#target-info > div').count(), 2);
+  assert.equal(await findButton.isDisabled(), true);
+  assert.equal(await canvas.locator('.aim-point').count(), 1);
+  await page.locator('#close-map').click();
+}
+
 async function run(engine, width, options) {
   const browser = await engine.launch(options);
   let active;
@@ -565,7 +680,12 @@ async function run(engine, width, options) {
     await checkNightForecasts(active, width, skyDate);
     assert.deepEqual(pageErrors, []);
     await active.context.close();
-    console.log(`${engine.name()} ${width}px: existing UI, photo opportunities, sky chart, iCalendar and print OK`);
+    active = await scenario(browser, width);
+    active.page.on('pageerror', (error) => pageErrors.push(error.message));
+    await checkMapAlignment(active, width);
+    assert.deepEqual(pageErrors, []);
+    await active.context.close();
+    console.log(`${engine.name()} ${width}px: existing UI, photo planning, maps, alignment worker and print OK`);
   } catch (error) {
     await mkdir(failures, { recursive: true });
     if (active && !active.page.isClosed()) {

@@ -30,6 +30,7 @@ type Detail = {
   date: string; place: Place; elevation: number; years: YearRange; index: ReadonlyMap<string, DailyWeather>;
   smoothing: boolean; sunshineThreshold: number; shareUrl: string; useRainRating: boolean;
   forecast?: CalendarForecast;
+  forecasts?: Readonly<Record<string, CalendarForecast>>;
   alternate?: () => Detail;
 };
 
@@ -114,7 +115,10 @@ export function openDayDetail(detail: Detail) {
   element('view-directions').addEventListener('click', async () => {
     try {
       const { openMapPicker } = await import('./map-picker.ts');
-      if (request === generation && dialog.open) await openMapPicker(place, undefined, date, elevation);
+      if (request === generation && dialog.open) await openMapPicker(place, undefined, date, elevation, {
+        threshold: sunshineThreshold,
+        known: { place, index, lastYear: years.lastYear, forecasts: detail.forecasts ?? (forecast ? { [date]: forecast } : {}) },
+      });
     } catch { textStatus(element('hourly-status'), '方角の地図を開けませんでした。'); }
   });
   if (!dialog.open) dialog.showModal();
@@ -146,7 +150,7 @@ export function openDayDetail(detail: Detail) {
 }
 
 element('day-close').addEventListener('click', () => dialog.close());
-dialog.addEventListener('close', () => { generation += 1; });
+dialog.addEventListener('close', () => { if (!dialog.open) generation += 1; });
 dialog.addEventListener('click', (event) => {
   if (event.target !== dialog) return;
   const bounds = dialog.getBoundingClientRect();
