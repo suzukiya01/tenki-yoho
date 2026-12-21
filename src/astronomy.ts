@@ -80,17 +80,26 @@ export function nightAstronomy(date: string, point: Coordinates, elevation = 0):
   const dusk = SearchAltitude(Body.Sun, observer, -1, evening, .5, -18)?.date.getTime();
   const dawn = SearchAltitude(Body.Sun, observer, 1, tomorrow, .5, -18)?.date.getTime();
   if (!dusk || !dawn || dawn <= dusk) return { window: null, moonless: [] };
-  const events = [dusk, dawn];
+  const window = { start: dusk, end: dawn };
+  return { window, moonless: moonlessInWindow(window, observer) };
+}
+
+export function moonlessPeriods(window: TimeWindow, point: Coordinates, elevation: number) {
+  return moonlessInWindow(window, new Observer(point.latitude, point.longitude, elevation));
+}
+
+function moonlessInWindow(window: TimeWindow, observer: Observer): TimeWindow[] {
+  const { start, end } = window;
+  const events = [start, end];
   for (const direction of [-1, 1]) {
-    const event = SearchRiseSet(Body.Moon, observer, direction, new Date(dusk), (dawn - dusk) / (24 * hour));
-    if (event && +event.date > dusk && +event.date < dawn) events.push(+event.date);
+    const event = SearchRiseSet(Body.Moon, observer, direction, new Date(start), (end - start) / (24 * hour));
+    if (event && +event.date > start && +event.date < end) events.push(+event.date);
   }
   events.sort((a, b) => a - b);
-  const moonless = events.slice(1).flatMap((end, i) => {
+  return events.slice(1).flatMap((end, i) => {
     const start = events[i];
     return horizontal(Body.Moon, (start + end) / 2, observer).altitude < 0 ? [{ start, end }] : [];
   });
-  return { window: { start: dusk, end: dawn }, moonless };
 }
 
 export function moonlessNight(date: string, point: Coordinates, elevation = 0): TimeWindow[] {

@@ -4,6 +4,7 @@ import { characterState, noonMoon } from './character/character.ts';
 import { japaneseHolidays } from './holidays.ts';
 import { todayInTokyo } from './dates.ts';
 import { mountPhotoRecord } from './photo-record-view.ts';
+import { nightWindSummary } from './night-view.ts';
 import { shootingAstronomy, showAir, showConfidence, showLocalShooting } from './shooting-view.ts';
 import { historicalNightCloud, summarizeDayparts } from './hourly.ts';
 import type { DailyWeather, HourlyWeather } from './open-meteo.ts';
@@ -67,7 +68,7 @@ export function openDayDetail(detail: Detail) {
       <span>最高／最低 <strong>${measurement(forecast.high, '℃')}／${measurement(forecast.low, '℃')}</strong>${forecastNote(forecast, 'high', 'low')}</span>
       <span><span>最大降水確率${forecastNote(forecast, 'precipitationProbability')}</span> <strong>${measurement(forecast.precipitationProbability, '%')}</strong></span>
       <span>降水量 <strong>${measurement(forecast.precipitation, 'mm')}</strong>${forecastNote(forecast, 'precipitation')}</span></div></section>` : ''}
-    <section class="shooting-detail"><h3>撮影の見込み</h3>${shootingAstronomy(date, place, elevation, night, astronomy)}
+    <section class="shooting-detail"><h3>撮影の見込み</h3>${nightWindSummary(forecast?.nightWeather?.wind, true)}${shootingAstronomy(date, place, elevation, night, astronomy)}
       <div class="local-shooting" hidden></div><p class="distant-view" hidden></p><p class="forecast-confidence" hidden></p></section>
     <section class="photo-record"><h3>記録</h3>
       <form><div class="photo-fields"><label><input name="went" type="checkbox">撮影に行った</label>

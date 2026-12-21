@@ -1,13 +1,14 @@
 import { moonSvg } from './astronomy.ts';
 import { addDays, weekday } from './dates.ts';
 import { japaneseHolidays } from './holidays.ts';
+import { nightWindLabel } from './night-view.ts';
 import type { DailyWeather } from './open-meteo.ts';
 import type { Place } from './places.ts';
 import { forecastConfidence, loadEnsemble } from './shooting-weather.ts';
 import { calendarMonth } from './statistics.ts';
 import type { StatisticsOptions, YearRange } from './statistics.ts';
 import { element, forecastNote, modelFootnote, modelNote, renderIcons, weatherIcon } from './ui.ts';
-import { forecastWeather, forecastWeatherFields } from './weather-data.ts';
+import { GSM_LEAD_DAYS, forecastWeather, forecastWeatherFields } from './weather-data.ts';
 import type { CalendarForecast } from './weather-data.ts';
 
 type Day = ReturnType<typeof calendarMonth>['days'][number];
@@ -61,17 +62,19 @@ export function renderWeekly(today: string, place: Place, forecasts: ForecastInd
   credit.hidden = true;
   if (!dates.length) { grid.replaceChildren(); return; }
   element('weekly-rain-heading').innerHTML = probabilityHeading(dates.map((date) => forecasts[date]));
+  element('weekly-wind-heading').hidden = !dates.some((date) => forecasts[date].nightWeather);
   element('weekly-model-source').textContent = modelFootnote;
   const stats = statsForDates(dates, index, years, settings);
-  const boundary = dates.find((date) => date >= addDays(today, 5));
+  const boundary = dates.find((date) => date >= addDays(today, GSM_LEAD_DAYS));
   grid.innerHTML = dates.map((date) => {
     const { value, tone, holiday } = dateLabel(date);
     const rate = stats.get(date)?.sunnyRate;
+    const wind = forecasts[date].nightWeather?.wind;
     return `<button type="button" class="weekly-day${date === boundary ? ' gsm-start' : ''}" data-weekly-date="${date}">
       ${date === boundary ? '<span class="weekly-transition">ここから粗い予報（GSM）</span>' : ''}
       <span class="weekly-date ${tone}"><span class="weekly-date-line"><span>${value}</span>${moonSvg(date)}</span>${holiday ? `<small>${holiday}</small>` : ''}</span>
       ${overviewForecast(forecasts[date], settings.sunshineThreshold)}
-      <small class="weekly-agreement" hidden></small>
+      <span class="weekly-night-info"><small class="weekly-agreement" hidden></small>${wind ? `<small class="weekly-wind"><span class="sr-only">夜間の風 </span>${nightWindLabel(wind)}</small>` : ''}</span>
       <small class="overview-stat">過去の晴天率 ${rate == null ? '—' : Math.round(rate * 100) + '%'}</small>
     </button>`;
   }).join('');

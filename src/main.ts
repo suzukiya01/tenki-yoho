@@ -618,6 +618,11 @@ element('weekly-days').addEventListener('click', (event) => {
   if (date) openDate(date);
 });
 
+element('today-content').addEventListener('click', (event) => {
+  const date = (event.target as Element).closest<HTMLButtonElement>('[data-sky-date]')?.dataset.skyDate;
+  if (date) openDate(date);
+});
+
 const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>('button[data-metric]'));
 function setMetric(value: Metric) {
   metric = value;

@@ -13,6 +13,7 @@ const root = process.env.TENKI_URL ?? 'http://127.0.0.1:4179/tenki-yoho/';
 const screenshots = process.env.TENKI_SCREENSHOTS;
 const fix5Screenshot = process.env.TENKI_FIX5_SCREENSHOT;
 const fix6Screenshots = process.env.TENKI_FIX6_SCREENSHOTS;
+const feature3Screenshots = process.env.TENKI_FEATURE3_SCREENSHOTS;
 const modelFootnote = '＊ 気象庁モデルにない値を別のモデルで補っています';
 const failures = path.resolve('browser-failures');
 if (screenshots) await mkdir(screenshots, { recursive: true });
@@ -351,6 +352,87 @@ async function checkMeteor(page, width) {
   await page.locator('#day-close').click();
 }
 
+async function checkNightForecasts({ context, page }, width, date) {
+  const add = (offset) => addDays(date, offset);
+  const days = Array.from({ length: 11 }, (_, index) => add(index));
+  const time = days.flatMap((day) => Array.from({ length: 24 }, (_, hour) => `${day}T${String(hour).padStart(2, '0')}:00`));
+  const supplementHour = `${add(5)}T22:00`;
+  const nightDate = (hour, until) => Number(hour.slice(11, 13)) < until ? addDays(hour.slice(0, 10), -1) : hour.slice(0, 10);
+  const daily = { ...fixtures.forecast.daily, time: days };
+  await context.route('https://www.jma.go.jp/bosai/warning/data/r8/**', (route) =>
+    route.fulfill({ json: [], headers: { 'access-control-allow-origin': '*' } }));
+  await context.route('https://api.open-meteo.com/v1/forecast?**', (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get('forecast_days') !== '11' || params.has('past_days')) return route.fallback();
+    const isTokyo = Number(params.get('longitude')) > 138;
+    const response = (json) => route.fulfill({ json, headers: { 'access-control-allow-origin': '*' } });
+    if (params.get('models') === 'best_match') {
+      if (isTokyo) assert.equal(params.get('hourly'), 'cloud_cover');
+      else assert.equal(params.has('hourly'), false);
+      return response({ daily: { ...fixtures.forecastSupplement.daily, time: days },
+        hourly: { time: [supplementHour], cloud_cover: [14] } });
+    }
+    if (!params.get('hourly')?.includes('wind_gusts_10m')) return route.fallback();
+    const clearClouds = { [add(1)]: 10, [add(2)]: 5, [add(5)]: 14 };
+    return response({ daily, hourly: { time,
+      wind_speed_10m: time.map((hour) => nightDate(hour, 6) === add(3) ? 14.4 : 7.2),
+      wind_gusts_10m: time.map((hour) => hour === `${add(3)}T06:00` ? 39.6 : 18),
+      cloud_cover: time.map((hour) => !isTokyo ? 80 : hour === supplementHour ? null : clearClouds[nightDate(hour, 3)] ?? 80),
+      precipitation: time.map((hour) => hour.endsWith('T12:00') ? daily.precipitation_sum[days.indexOf(hour.slice(0, 10))] ?? 0 : 0),
+    } });
+  });
+  const capture = async (selector, name) => {
+    if (feature3Screenshots && width === 390) {
+      await page.locator(selector).screenshot({ path: path.join(feature3Screenshots, `feature3-${name}-390.png`), animations: 'disabled' });
+    }
+  };
+  await page.goto(root);
+  await ready(page);
+  const sky = page.locator('.sky-chances');
+  const choices = sky.locator('[data-sky-date]');
+  await choices.first().waitFor();
+  assert.deepEqual(await choices.evaluateAll((buttons) => buttons.map((button) => button.dataset.skyDate)), [add(1), add(5)]);
+  assert.match(await choices.first().textContent(), /雲量10%・月明かりなし・風 弱い/);
+  assert.match(await choices.last().textContent(), /＊.*粗い予報/s);
+  assert.equal(await page.locator('#today-card .model-footnote:visible').textContent(), modelFootnote);
+  const shooting = page.locator('.shooting-today');
+  if (await shooting.getAttribute('open') === null) await shooting.locator('summary').click();
+  assert.match(await shooting.locator('.night-wind-summary').textContent(), /夜間の風（18時〜翌6時） 弱い/);
+  await capture('#today-card', 'sky-chances');
+  const weekly = page.locator('#weekly-forecast');
+  assert.equal(await weekly.locator('#weekly-wind-heading').isVisible(), true);
+  assert.equal(await weekly.locator('.weekly-wind').count(), 7);
+  for (const [offset, level, tone] of [[1, '弱い', 'quiet'], [2, '強い', 'danger'], [3, 'やや強い', 'medium']]) {
+    const wind = weekly.locator(`[data-weekly-date="${add(offset)}"] .night-wind-level`);
+    assert.equal(await wind.textContent(), level);
+    assert.equal(await wind.getAttribute('data-tone'), tone);
+  }
+  await capture('#weekly-forecast', 'weekly-wind');
+  await choices.first().click();
+  assert.equal(await page.locator('#day-title').textContent(), '2026年12月7日');
+  assert.equal(await page.locator('.detail-place').textContent(), '東京駅');
+  await page.locator('#day-close').click();
+  await weekly.locator(`[data-weekly-date="${add(2)}"]`).click();
+  const detailedWind = page.locator('#day-dialog .night-wind-summary');
+  assert.match(await detailedWind.textContent(), /強い.*平均 2.0 m\/s・最大瞬間 11.0 m\/s/s);
+  await capture('#day-dialog', 'detail-wind');
+  await page.locator('#day-close').click();
+  await page.locator('[data-date="2026-12-01"]').click();
+  assert.equal(await detailedWind.count(), 0);
+  await page.locator('#day-close').click();
+  await page.locator('#place-search').fill('京都市東山区');
+  await page.locator('#search-submit').click();
+  await page.locator('.today-place').filter({ hasText: '京都市東山区' }).waitFor();
+  await page.locator('.sky-chances-empty').waitFor();
+  assert.equal(await sky.textContent(), '予報の範囲（〜12/15）に星空チャンスはなさそう');
+  assert.equal(await choices.count(), 0);
+  if (await shooting.getAttribute('open') !== null) await shooting.locator('summary').click();
+  await capture('#today-card', 'no-sky-chance');
+  await page.emulateMedia({ media: 'print' });
+  assert.equal(await sky.isVisible(), false);
+  assert.equal(await weekly.isVisible(), false);
+}
+
 async function run(engine, width, options) {
   const browser = await engine.launch(options);
   let active;
@@ -387,7 +469,13 @@ async function run(engine, width, options) {
     await active.page.locator('.today-condition svg').waitFor();
     await screenshot(active.page, '#today-card', `rain-${width}`, 'feature2');
     await active.context.close();
-    console.log(`${engine.name()} ${width}px: existing UI, weekly forecast, model notes, moon phases in light/dark/print, glow, fog, warnings, rain and saved comparison OK`);
+    const skyDate = '2026-12-06';
+    active = await scenario(browser, width, skyDate);
+    active.page.on('pageerror', (error) => pageErrors.push(error.message));
+    await checkNightForecasts(active, width, skyDate);
+    assert.deepEqual(pageErrors, []);
+    await active.context.close();
+    console.log(`${engine.name()} ${width}px: existing UI, print, night wind and sky chances OK`);
   } catch (error) {
     await mkdir(failures, { recursive: true });
     if (active && !active.page.isClosed()) {

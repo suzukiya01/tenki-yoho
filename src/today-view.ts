@@ -1,14 +1,17 @@
 import { dailyAstronomy, moonIllumination, moonSvg, nightAstronomy, tokyoTime } from './astronomy.ts';
 import type { TimeWindow } from './astronomy.ts';
 import type { noonMoon } from './character/character.ts';
-import { weekday } from './dates.ts';
+import { addDays, weekday } from './dates.ts';
+import { dateLabel } from './forecast-overview.ts';
 import { japaneseHolidays } from './holidays.ts';
+import { moonDuringSkyHours, nextSkyChances } from './night-forecast.ts';
+import { nightWindLabel, nightWindSummary } from './night-view.ts';
 import type { Place } from './places.ts';
 import { skyOutlook } from './sky-outlook.ts';
 import { shootingAstronomy, showAir, showLocalShooting } from './shooting-view.ts';
 import type { WeatherRating } from './statistics.ts';
-import { element, forecastNote, modelFootnote, renderIcons, weatherIcon } from './ui.ts';
-import { FORECAST_SOURCE, forecastWeather, forecastWeatherFields } from './weather-data.ts';
+import { element, forecastNote, modelFootnote, modelNote, renderIcons, weatherIcon } from './ui.ts';
+import { FORECAST_SOURCE, GSM_LEAD_DAYS, forecastWeather, forecastWeatherFields } from './weather-data.ts';
 import type { CalendarForecast } from './weather-data.ts';
 
 const fetchedTime = new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric',
@@ -24,6 +27,24 @@ function format(value: number | null | undefined, unit: string, digits = 0) {
 
 function periodText(window: TimeWindow | null) {
   return window ? `${tokyoTime(window.start)}〜${tokyoTime(window.end)}` : '—';
+}
+
+function skyChances(date: string, forecasts: Today['forecasts'], place: Place, elevation: number) {
+  const nights = Object.fromEntries(Object.entries(forecasts).flatMap(([day, forecast]) =>
+    forecast.nightWeather ? [[day, forecast.nightWeather] as const] : []));
+  const { candidates, through } = nextSkyChances(nights, (day) => moonDuringSkyHours(day, place, elevation));
+  if (!through) return '';
+  if (!candidates.length) {
+    const [, month, day] = through.split('-').map(Number);
+    return `<p class="sky-chances sky-chances-empty">予報の範囲（〜${month}/${day}）に星空チャンスはなさそう</p>`;
+  }
+  const gsm = addDays(date, GSM_LEAD_DAYS);
+  return `<section class="sky-chances" aria-labelledby="sky-chances-title"><h3 id="sky-chances-title">次の星空チャンス</h3>
+    <ul>${candidates.map((night) => `<li><button type="button" data-sky-date="${night.date}">
+      <span><strong>${dateLabel(night.date).value}の夜</strong>${modelNote(night.fallback)}${night.date >= gsm ? ' <small>粗い予報</small>' : ''}</span>
+      <span>雲量${Math.round(night.cloud)}%・${night.moonlight === 0 ? '月明かりなし' : '月明かり少なめ'}・風 ${nightWindLabel(night.wind)}</span>
+    </button></li>`).join('')}</ul>
+    ${candidates.some(({ wind }) => !wind.gustComplete) ? '<p class="notice-source">最大瞬間風速は取得できた時間帯のみ使用</p>' : ''}</section>`;
 }
 
 let lastAstronomy: { key: string; value: ReturnType<typeof dailyAstronomy>; night: ReturnType<typeof nightAstronomy>; shooting?: string } | undefined;
@@ -51,6 +72,7 @@ export function renderToday({ date, place, elevation, forecasts, pending, thresh
     <div class="today-layout"><div class="today-main">
       <div class="today-forecast"><span class="today-label">予報</span><span class="today-condition">${weatherIcon(weather)}<span>${weather ?? status}${weather && forecast ? forecastNote(forecast, ...forecastWeatherFields(forecast)) : ''}</span></span><div class="today-temperatures"><span><small>最高</small> <strong>${format(forecast?.high, '℃')}</strong>${forecastNote(forecast, 'high')}</span><span><small>最低</small> <strong>${format(forecast?.low, '℃')}</strong>${forecastNote(forecast, 'low')}</span></div></div>
       <p class="forecast-source">${FORECAST_SOURCE}${updated ? `<span>取得 <time datetime="${updated.toISOString()}">${fetchedTime.format(updated)}</time>（JST）</span>` : ''}</p>
+      ${skyChances(date, forecasts, place, elevation)}
       <dl class="today-measures"><div><dt>最大降水確率${forecastNote(forecast, 'precipitationProbability')}</dt><dd>${format(forecast?.precipitationProbability, '%')}</dd></div><div><dt>降水量</dt><dd>${format(forecast?.precipitation, 'mm', 1)}${forecastNote(forecast, 'precipitation')}</dd></div><div><dt>日照時間</dt><dd>${format(forecast?.sunshine == null ? null : forecast.sunshine / 3600, '時間', 1)}${forecastNote(forecast, 'sunshine')}</dd></div><div><dt>最大風速</dt><dd>${format(forecast?.windSpeed, 'km/h', 1)}${forecastNote(forecast, 'windSpeed')}</dd></div><div><dt>平均湿度</dt><dd>${format(forecast?.humidity, '%')}${forecastNote(forecast, 'humidity')}</dd></div></dl>
       <dl class="today-astro"><div><dt>日の出／日の入り</dt><dd>${time('日の出')}／${time('日の入り')}</dd></div><div><dt>ゴールデンアワー</dt><dd>朝 ${periodText(astro.golden[0])}<br>夕 ${periodText(astro.golden[1])}</dd></div><div><dt>ブルーアワー</dt><dd>朝 ${periodText(astro.blue[0])}<br>夕 ${periodText(astro.blue[1])}</dd></div></dl>
       <dl class="today-astro today-night"><div><dt>月齢</dt><dd class="moon-value">${moonSvg(date)}<span>${moon ? `${moon.age.toFixed(1)} ${moon.name}（${moon.reading}）` : '—'}</span></dd></div><div><dt>月の出／月の入り</dt><dd>${time('月の出')}／${time('月の入り')}</dd></div><div><dt>今夜の星空の見込み</dt><dd>${outlook ? `<strong>${outlook.label}</strong><br><small>夜間平均雲量 ${format(outlook.cloud, '%')}</small>` : '—'}</dd></div></dl>
@@ -58,7 +80,7 @@ export function renderToday({ date, place, elevation, forecasts, pending, thresh
       <div class="today-historical"><span class="today-label">過去の統計</span><span>この日の晴天率（10年）</span><strong>${note}</strong><span>${stats?.rating ?? '—'}</span></div>
     </aside></div>
     <details class="shooting-today"${open ? ' open' : ''}><summary>撮影の見込み</summary>
-      <div class="shooting-content"><div class="local-shooting" hidden></div><p class="distant-view" hidden></p><div class="shooting-astronomy"></div></div>
+      <div class="shooting-content">${nightWindSummary(forecast?.nightWeather?.wind)}<div class="local-shooting" hidden></div><p class="distant-view" hidden></p><div class="shooting-astronomy"></div></div>
     </details><p class="model-footnote">${modelFootnote}</p>`;
   node.querySelector('.today-place')!.textContent = holiday ? `${place.name} · ${holiday}` : place.name;
   const details = node.querySelector<HTMLDetailsElement>('.shooting-today')!;

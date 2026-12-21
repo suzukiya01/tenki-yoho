@@ -6,10 +6,13 @@ import type { Weather } from './statistics.ts';
 import { cached, readLocal, writeLocal } from './storage.ts';
 import { fetchWithTimeout } from './network.ts';
 import { dailyAstronomy } from './astronomy.ts';
+import { skyFields, skyHours, summarizeNightSky, summarizeNightWind } from './night-forecast.ts';
+import type { NightField, NightWeather } from './night-forecast.ts';
 
 export const FORECAST_MODEL = 'jma_seamless';
 export const FORECAST_SOURCE = '予報：気象庁 MSM・GSM（Open-Meteo経由）';
 export const FORECAST_DAYS = 11;
+export const GSM_LEAD_DAYS = 5;
 
 export type Forecast = {
   precipitation: number;
@@ -23,7 +26,7 @@ export type HourlyCloud = { time: string; cloudCover: number };
 export type CalendarForecast = Forecast & {
   high: number | null; low: number | null; precipitationProbability: number | null;
   windSpeed: number | null; humidity: number | null; snowfall: number | null; nightCloud: HourlyCloud[];
-  fallback: ForecastField[]; fetchedAt: number;
+  fallback: ForecastField[]; fetchedAt: number; nightWeather?: NightWeather;
 };
 export type Archive = Awaited<ReturnType<typeof fetchHistoricalWeather>>;
 
@@ -122,7 +125,7 @@ function daylightFromSun(date: string, point: Coordinates) {
 
 export async function fetchForecastDays(point: Coordinates, today: string, fetcher: typeof fetch, days: number, fallbackFetcher = fetcher) {
   const dailyFields = fieldKeys.map((key) => fields[key][0]);
-  const hourlyFields = new Set(['cloud_cover', ...fieldKeys.map((key) => fields[key][1]).filter(Boolean)]);
+  const hourlyFields = new Set([...skyFields, 'wind_gusts_10m', ...fieldKeys.map((key) => fields[key][1]).filter(Boolean)]);
   const params = new URLSearchParams({
     latitude: String(point.latitude),
     longitude: String(point.longitude),
@@ -146,7 +149,6 @@ export async function fetchForecastDays(point: Coordinates, today: string, fetch
   const end = addDays(today, days - 1);
   const indicesByDate = new Map<string, Map<string, number>>();
   const nightCloud: HourlyCloud[] = [];
-  const finite = (value: unknown): number | null => typeof value === 'number' && Number.isFinite(value) ? value : null;
   for (const [index, time] of (Array.isArray(hourly?.time) ? hourly.time : []).entries()) {
     if (typeof time !== 'string' || !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):00$/.test(time)) continue;
     const date = time.slice(0, 10);
@@ -171,31 +173,47 @@ export async function fetchForecastDays(point: Coordinates, today: string, fetch
     for (const key of fieldKeys) if (key !== 'daylight' && row[key] === null) missing.add(key);
     rows.set(date, row);
   }
-  let supplements: Series | undefined;
-  if (missing.size) {
+  const hourlyValue = (field: NightField, time: string) => {
+    const index = indicesByDate.get(time.slice(0, 10))?.get(time.slice(11, 13));
+    return index === undefined ? null : finite(hourly?.[field]?.[index]);
+  };
+  const winds = new Map([...rows.keys()].map((date) => [date, summarizeNightWind(date, hourlyValue)]));
+  const missingSky = skyFields.filter((field) => [...winds].some(([date, wind]) =>
+    wind && skyHours(date, field).some((time) => hourlyValue(field, time) === null)));
+  let supplements: ForecastResponse | undefined;
+  if (missing.size || missingSky.length) {
     params.set('models', 'best_match');
-    params.set('daily', [...missing].map((key) => fields[key][0]).join(','));
-    params.delete('hourly');
+    if (missing.size) params.set('daily', [...missing].map((key) => fields[key][0]).join(','));
+    else params.delete('daily');
+    if (missingSky.length) params.set('hourly', missingSky.join(','));
+    else params.delete('hourly');
     try {
       const result = await fallbackFetcher(`https://api.open-meteo.com/v1/forecast?${params}`);
-      if (result.ok) supplements = (await result.json() as ForecastResponse).daily;
+      if (result.ok) supplements = await result.json() as ForecastResponse;
     } catch { /* The available JMA fields remain useful without the supplements. */ }
   }
-  const supplementIndices = new Map((supplements?.time ?? []).map((date, i) => [date, i]));
+  const supplementIndices = new Map((supplements?.daily?.time ?? []).map((date, i) => [date, i]));
+  const supplementHours = new Map((supplements?.hourly?.time ?? []).map((time, i) => [time, i]));
+  const supplementValue = (field: NightField, time: string) => {
+    const index = supplementHours.get(time);
+    return index === undefined ? null : finite(supplements?.hourly?.[field]?.[index]);
+  };
   const records: Record<string, CalendarForecast> = {};
   for (const [date, row] of rows) {
     const fallback: ForecastField[] = [];
     const i = supplementIndices.get(date);
     if (i !== undefined) for (const key of missing) {
-      const value = finite(supplements?.[fields[key][0]]?.[i]);
+      const value = finite(supplements?.daily?.[fields[key][0]]?.[i]);
       if (row[key] !== null || value === null) continue;
       row[key] = value;
       fallback.push(key);
     }
     if (row.precipitation === null) continue;
+    const wind = winds.get(date);
     records[date] = { ...row, precipitation: row.precipitation, fallback, fetchedAt,
       high: row.high === null ? null : Math.round(row.high), low: row.low === null ? null : Math.round(row.low),
-      nightCloud: date === today ? nightCloud : [] };
+      nightCloud: date === today ? nightCloud : [],
+      ...(wind ? { nightWeather: { wind, sky: summarizeNightSky(date, hourlyValue, supplementValue) } } : {}) };
   }
   return records;
 }
@@ -208,9 +226,11 @@ export async function fetchTodayForecast(point: Coordinates, today: string, fetc
 }
 
 export function loadForecast(point: Coordinates, today: string, fetcher: typeof fetch) {
-  const key = `forecast-window:${FORECAST_MODEL}:${gridKey(point)}:${today}`;
+  const legacyKey = `forecast-window:${FORECAST_MODEL}:${gridKey(point)}:${today}`;
+  const key = `${legacyKey}:night`;
   if (globalThis.navigator?.onLine === false) {
-    return readLocal<{ value: Record<string, CalendarForecast> }>(key).then((current) => current?.value ?? {});
+    type Stored = { value: Record<string, CalendarForecast> };
+    return readLocal<Stored>(key).then(async (current) => (current ?? await readLocal<Stored>(legacyKey))?.value ?? {});
   }
   return cached(key, () => fetchForecastDays(point, today, fetcher, FORECAST_DAYS, (url) => fetchWithTimeout(url, {}, 8_000)), 3 * 3600_000);
 }
