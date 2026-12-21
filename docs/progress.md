@@ -371,3 +371,7 @@ DESCRIPTION:東北東 56°・日の入り 16:33\n過去10年の晴天率 80
 END:VEVENT
 END:VCALENDAR
 ```
+
+### 公開確認
+
+- 実装コミット `3fccc65` はGitHub Actionsのブラウザチェックとデプロイに成功した。公開版をWebKit 390pxで開き、東京駅の一覧59件、種類別の絞り込み、日付詳細への遷移とスライダー、薄明と月の情報、スーパームーンの印、.icsのダウンロードを確認した。実予報で12月24日16:34の「夕方、昇る満月」に東北東56°、晴天率80%、晴れ・日平均雲量56%が表示された。[公開サイト](https://suzukiya01.github.io/tenki-yoho/) · [公開ワークフロー](https://github.com/suzukiya01/tenki-yoho/actions/runs/50725884959)
