@@ -318,3 +318,5 @@ Open-Meteoの取得済み応答を使用。2016〜2025年の10年、日照率40%
 | 今日パネル・候補なし | [スクリーンショット](screenshots/feature3-no-sky-chance-390.png) |
 | 週間予報・夜間の風 | [スクリーンショット](screenshots/feature3-weekly-wind-390.png) |
 | 日付詳細・夜間の風 | [スクリーンショット](screenshots/feature3-detail-wind-390.png) |
+
+- 実装コミット `9ad8108` はGitHub Actionsのブラウザチェックとデプロイに成功した。公開版をWebKit 390pxで開き、東京駅の気象庁モデルの取得がHTTP 200、週間予報7日分と今日・日付詳細に夜間の風が表示されることを確認した。確認時は12月30日まで候補なし。日付詳細では平均1.3 m/s、最大瞬間は予報値なしと表示された。[公開サイト](https://suzukiya01.github.io/tenki-yoho/) · [公開ワークフロー](https://github.com/suzukiya01/tenki-yoho/actions/runs/50704474259)
