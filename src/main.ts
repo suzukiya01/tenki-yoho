@@ -13,6 +13,7 @@ import type { HistoryPeriod } from './dates.ts';
 import { coordinateText, currentCoordinates, reverseAddress, searchPlaces, TOKYO_STATION } from './places.ts';
 import type { Place, SavedPlace } from './places.ts';
 import { placeNotices } from './place-notices.ts';
+import { openOpportunities, refreshOpportunities } from './opportunity-view.ts';
 import { openSavedComparison, SAVE_LIMIT } from './saved-comparison.ts';
 import { exportPhotoRecords, importPhotoRecords, onPhotoRecordsChanged, photoDates, photoPlaceKey } from './photo-records.ts';
 import { calendarMonth, indexDailyWeather, sampleDateKeys } from './statistics.ts';
@@ -151,6 +152,7 @@ function renderMetrics() {
   renderToday({ date: today, place, elevation: archive?.elevation ?? 0, forecasts, pending: forecastPending,
     threshold: options.sunshineThreshold, moon, stats: dayStat });
   renderWeekly(today, place, forecasts, primary, { firstYear, lastYear }, options);
+  refreshOpportunities({ index: primary, lastYear: todayEnd, forecasts, threshold: options.sunshineThreshold });
   placeNotices(place);
   const selection = updateFilter(primary, { firstYear, lastYear });
   updateNights({ firstYear, lastYear }, primary.size > 0);
@@ -621,6 +623,11 @@ element('weekly-days').addEventListener('click', (event) => {
 });
 
 element('today-content').addEventListener('click', (event) => {
+  if ((event.target as Element).closest('#open-opportunities')) {
+    openOpportunities({ today, place, elevation: archive?.elevation ?? 0, index: compared?.[0].index ?? index,
+      lastYear: archive?.lastYear ?? historyRange(10, now).lastYear, forecasts, threshold: weatherOptions().sunshineThreshold, openDate });
+    return;
+  }
   const date = (event.target as Element).closest<HTMLButtonElement>('[data-sky-date]')?.dataset.skyDate;
   if (date) openDate(date);
 });

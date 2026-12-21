@@ -15,6 +15,7 @@ const fix5Screenshot = process.env.TENKI_FIX5_SCREENSHOT;
 const fix6Screenshots = process.env.TENKI_FIX6_SCREENSHOTS;
 const feature3Screenshots = process.env.TENKI_FEATURE3_SCREENSHOTS;
 const fix7Screenshot = process.env.TENKI_FIX7_SCREENSHOT;
+const feature4Screenshots = process.env.TENKI_FEATURE4_SCREENSHOTS;
 const modelFootnote = '＊ 気象庁モデルにない値を別のモデルで補っています';
 const failures = path.resolve('browser-failures');
 if (screenshots) await mkdir(screenshots, { recursive: true });
@@ -210,6 +211,7 @@ async function checkCalendar(page, calls, width) {
   const detailMoon = page.locator('#day-dialog .moon-phase');
   assert.equal(await detailMoon.isVisible(), true);
   assert.equal(await detailMoon.innerHTML(), await page.locator(calendarMoon('19')).innerHTML());
+  assert.equal(await page.locator('#sky-time').inputValue(), '720');
   await action('#day-close');
   assert.equal(await page.locator('#day-dialog').isVisible(), false);
   await page.setViewportSize({ width: 375, height: 844 });
@@ -317,6 +319,69 @@ async function checkSaved(page, width) {
   await page.locator('#tab-wind').click();
   assert.match(await page.locator('#compare-key').textContent(), /（m\/s）/);
   assert.match(await page.locator('.paired-values > span').first().textContent(), /^\d+\.\d$/);
+}
+
+async function checkPhotoOpportunities(page, width) {
+  const capture = async (selector, label) => {
+    if (feature4Screenshots && width === 390) {
+      await page.locator(selector).screenshot({ path: path.join(feature4Screenshots, `feature4-${label}-390.png`), animations: 'disabled' });
+    }
+  };
+  const today = page.locator('#today-card');
+  const twilight = today.locator('.today-twilight');
+  await twilight.locator('summary').click();
+  assert.match(await twilight.textContent(), /市民薄明.*航海薄明.*天文薄明/s);
+  assert.match(await today.locator('.moon-details').textContent(), /輝面比 \d+%距離 \d+\.\d万km/);
+  await capture('#today-card', 'twilight-moon');
+  await twilight.locator('summary').click();
+  assert.match(await page.locator('[data-date="2026-12-24"]').getAttribute('aria-label'), /スーパームーン/);
+  assert.equal(await page.locator('[data-date="2026-12-24"] .supermoon-mark').isVisible(), true);
+  await today.getByRole('button', { name: '写真の機会' }).click();
+  const dialog = page.locator('#opportunities-dialog');
+  assert.match(await dialog.locator('#opportunity-place').textContent(), /東京駅.*2\/17/);
+  const items = dialog.locator('#opportunity-list > li');
+  const count = await items.count();
+  assert.ok(count > 20);
+  assert.match(await items.first().textContent(), /過去10年の晴天率 \d+%.*予報 .*雲量 \d+%/s);
+  await capture('#opportunities-dialog', 'opportunities-all');
+  await dialog.getByRole('button', { name: '満月とマジックアワー' }).click();
+  assert.ok(await items.count() < count);
+  const rise = items.filter({ hasText: '夕方、昇る満月' }).first();
+  assert.match(await rise.textContent(), /北東 \d+°/);
+  await capture('#opportunities-dialog', 'opportunities-magic');
+  const downloading = page.waitForEvent('download');
+  await rise.getByRole('button', { name: /カレンダーに追加/ }).click();
+  const download = await downloading;
+  assert.equal(download.suggestedFilename(), 'tenki-yoho-2026-12-24-magic.ics');
+  const ics = await readFile(await download.path(), 'utf8');
+  assert.match(ics, /DTSTART:20261224T\d{6}Z\r\nDTEND:20261224T\d{6}Z/);
+  assert.match(ics, /SUMMARY:夕方、昇る満月\r\nLOCATION:東京駅\r\nDESCRIPTION:東?北東 \d+°/);
+  if (feature4Screenshots && width === 390) console.log(ics);
+  await rise.locator('.opportunity-row').click();
+  assert.equal(await dialog.isVisible(), false);
+  assert.equal(await page.locator('#day-title').textContent(), '2026年12月24日');
+  assert.match(await page.locator('#day-dialog .moon-details').textContent(), /輝面比 100%距離 35\.7万km/);
+  assert.equal(await page.locator('#day-dialog .twilight-table tbody tr').count(), 3);
+  const graph = page.locator('.sky-motion');
+  const slider = graph.locator('#sky-time');
+  const start = await slider.inputValue();
+  assert.ok(Number(start) >= 990 && Number(start) <= 997);
+  const firstReading = await graph.locator('[data-reading="sun"]').textContent();
+  await slider.fill('720');
+  assert.equal(await slider.getAttribute('aria-valuetext'), '12:00');
+  assert.notEqual(await graph.locator('[data-reading="sun"]').textContent(), firstReading);
+  assert.match(await graph.locator('[data-reading="moon"]').textContent(), /高度 -?\d+\.\d°/);
+  assert.equal(await graph.locator('polyline').count(), 2);
+  assert.equal(await graph.locator('.sky-track.moon').evaluate((node) => getComputedStyle(node).strokeDasharray), '4px, 3px');
+  await slider.fill(start);
+  await slider.blur();
+  await capture('.sky-motion', 'sky-motion-light');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await capture('.sky-motion', 'sky-motion-dark');
+  await page.emulateMedia({ colorScheme: 'light', media: 'print' });
+  assert.equal(await graph.isVisible(), false);
+  await page.emulateMedia({ media: null });
+  await page.locator('#day-close').click();
 }
 
 async function checkRecords(page, calls, width) {
@@ -468,6 +533,7 @@ async function run(engine, width, options) {
     await checkCalendar(page, calls, width);
     await checkMoonViews(page, width);
     await checkShooting(page, calls, width);
+    await checkPhotoOpportunities(page, width);
     await checkRecords(page, calls, width);
     await checkMeteor(page, width);
     await checkSaved(page, width);
@@ -499,7 +565,7 @@ async function run(engine, width, options) {
     await checkNightForecasts(active, width, skyDate);
     assert.deepEqual(pageErrors, []);
     await active.context.close();
-    console.log(`${engine.name()} ${width}px: existing UI, print, night wind and sky chances OK`);
+    console.log(`${engine.name()} ${width}px: existing UI, photo opportunities, sky chart, iCalendar and print OK`);
   } catch (error) {
     await mkdir(failures, { recursive: true });
     if (active && !active.page.isClosed()) {

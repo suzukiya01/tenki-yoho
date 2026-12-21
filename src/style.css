@@ -145,6 +145,14 @@ a { color: inherit; text-underline-offset: 3px; }
 .sky-chances .notice-source { margin: 4px 0 0; }
 .sky-chances button { width: 100%; display: grid; justify-content: stretch; gap: 1px; padding: 4px 8px; text-align: left; font-size: 12px; }
 .sky-chances-empty { color: var(--muted); font-size: 12px; }
+#open-opportunities { margin-top: 8px; font-weight: 700; }
+.today-twilight { padding: 0 0 6px; }
+.today-twilight summary { min-height: 44px; display: list-item; padding: 10px 0; cursor: pointer; font-weight: 700; color: var(--strong); }
+.twilight-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 12px; }
+.twilight-table :is(th, td) { padding: 4px; text-align: left; border-bottom: 1px solid var(--line); }
+.twilight-table thead { color: var(--muted); }
+.detail-astro + .twilight-table { margin-top: 8px; }
+.moon-details { color: var(--muted); font-size: 12px; }
 .night-wind-level { font-weight: 700; }
 .night-wind-level[data-tone="danger"] { color: var(--sun); }
 .night-wind-level[data-tone="quiet"], .night-wind-summary small { color: var(--muted); }
@@ -290,6 +298,8 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .cell-marks .star svg { fill: var(--accent); }
 .cell-moon { height: 14px; margin-top: 4px; line-height: 1; display: flex; align-items: center; gap: 2px; }
 .cell-moon .moon-phase { width: 14px; height: 14px; }
+.supermoon-mark { display: inline-block; background: var(--sunny-text); border-radius: 50%; width: 5px; height: 5px; flex: 0 0 5px; }
+.cell-moon .supermoon-mark { align-self: flex-start; }
 .meteor-icon { display: inline-block; width: 13px; height: 13px; flex: 0 0 auto; color: var(--strong); }
 .meteor-bonus { display: inline-grid; grid-template: 14px / 18px; align-items: start; line-height: 1; }
 .meteor-bonus .meteor-icon { grid-area: 1 / 1; justify-self: end; align-self: end; width: 11px; height: 11px; }
@@ -332,6 +342,35 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .detail-astro button, #view-directions { margin-top: 8px; }
 .moon-value { display: flex; gap: 4px; align-items: center; }
 .moon-value .moon-phase { height: 20px; width: 20px; }
+.sky-motion {
+  --sky-day: #faf1d9; --sky-golden: #e9a552; --sky-blue: #83a7d9; --sky-civil: #e9dccb;
+  --sky-nautical: #d9dbe9; --sky-astro: #c6cfe2; --sky-night: #b4c1d6; --solar-line: #9c4011; --lunar-line: #1e427a;
+}
+.sky-graph { width: 100%; max-width: 540px; display: block; }
+.sky-graph text { fill: var(--strong); font-size: 10px; }
+.altitude-guide { stroke: var(--muted); opacity: .52; stroke-width: .5; }
+.solar-band { fill: var(--band); background: var(--band); }
+.solar-band.day { --band: var(--sky-day); }
+.solar-band.golden { --band: var(--sky-golden); }
+.solar-band.blue { --band: var(--sky-blue); }
+.solar-band.civil { --band: var(--sky-civil); }
+.solar-band.nautical { --band: var(--sky-nautical); }
+.solar-band.astro { --band: var(--sky-astro); }
+.solar-band.night { --band: var(--sky-night); }
+.sky-track { fill: none; stroke-width: 2; }
+.sky-track.sun { stroke: var(--solar-line); }
+.sky-track.moon { stroke: var(--lunar-line); stroke-dasharray: 4 3; }
+.sky-cursor { stroke: var(--ink); stroke-width: 1; }
+.sky-legend { display: flex; flex-wrap: wrap; gap: 2px 8px; font-size: 11px; color: var(--muted); }
+.sky-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.sky-legend i { width: 10px; height: 10px; border-radius: 2px; border: 1px solid var(--line); }
+.sky-legend .legend-sun { color: var(--solar-line); }
+.sky-legend .legend-moon { color: var(--lunar-line); }
+.sky-slider-label { display: flex; justify-content: space-between; margin-top: 8px; font-weight: 700; }
+#sky-time { display: block; width: 100%; min-height: 44px; margin: 0; }
+.sky-readings { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; font-size: 12px; }
+.sky-readings dt { color: var(--muted); }
+.sky-readings dd { font-weight: 700; }
 .detail-quote { background: var(--soft); padding: 8px 12px; border-radius: 8px; }
 .weather-strip, .strip-key { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; font-size: 12px; }
 .weather-strip span, .strip-key span { padding: 2px 4px; border-radius: 4px; }
@@ -408,6 +447,17 @@ input::placeholder { color: var(--muted); opacity: 1; }
 dialog { padding: 16px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); background: var(--surface); width: min(100% - 32px, 696px); max-height: calc(100dvh - 32px); }
 dialog[open] { animation: values-in 300ms var(--curve) both; }
 dialog::backdrop { background: rgb(20 29 46 / 65%); }
+#opportunities-dialog { max-width: 650px; }
+#opportunity-place { font-size: 12px; }
+#opportunity-filters { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
+#opportunity-filters button { border-radius: 24px; font-size: 12px; padding-inline: 8px; }
+#opportunity-filters button[aria-pressed="true"] { background: var(--action); color: var(--on-action); }
+#opportunity-list { list-style: none; padding: 0; }
+#opportunity-list li { padding: 8px 0; border-top: 1px solid var(--line); }
+.opportunity-row { width: 100%; display: grid; justify-content: stretch; gap: 1px; padding: 4px 8px; text-align: left; border-color: transparent; }
+.opportunity-row span, .opportunity-row small { font-size: 12px; }
+.opportunity-row small, .quiet-opportunity .opportunity-row, .quiet-opportunity .opportunity-row strong { color: var(--muted); }
+.opportunity-add { margin-left: 8px; padding-inline: 8px; font-size: 12px; }
 .map-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
 #map-canvas { height: min(48vh, 440px); border-radius: 8px; background: var(--soft); }
 .pin-icon { background: transparent; border: none; color: #234677; filter: drop-shadow(0 1px 2px #ffffff); }
@@ -470,6 +520,10 @@ dialog::backdrop { background: rgb(20 29 46 / 65%); }
 [data-mode="temp"][data-level="6"] { --cell-tone: #edae9a; }
 
 @media (prefers-color-scheme: dark) {
+  .sky-motion {
+    --sky-day: #574636; --sky-golden: #885930; --sky-blue: #344f7a; --sky-civil: #443c47;
+    --sky-nautical: #343c53; --sky-astro: #2a3349; --sky-night: #20293d; --solar-line: #ffb96f; --lunar-line: #bad9ff;
+  }
   :root { --ink: #e1e5ee; --strong: #f0f2f6; --muted: #bdc7da; --page: #181c26; --surface: #222a37; --line: #45526a; --soft: #303b4f; --action: #b1cbf4; --on-action: #16253b; --sat: #8ab4f8; --sun: #f28b82; --sat-bg: #283a5c; --sun-bg: #542e37; --sunny-text: #f6dc9c; --chart-high: #f3ad7c; --chart-low: #8ab4f8; --hover: rgb(222 232 251 / 8%); --pressed: rgb(222 232 251 / 10%); }
   .cell { --cell-ink: #f1f3f7; }
   .date-number { color: #f1f3f7; }
@@ -572,8 +626,8 @@ dialog::backdrop { background: rgb(20 29 46 / 65%); }
   .paired-values span { font-size: 12px; letter-spacing: -.06em; padding: 4px 0; overflow-wrap: anywhere; }
   .paired-summary .top-days { grid-template-columns: 1fr; }
   .cell-forecast { padding: 2px 0; width: 100%; letter-spacing: -.06em; }
-  #day-dialog { margin: auto 0 0; width: 100%; max-width: 100%; max-height: 88dvh; border-radius: 16px 16px 0 0; }
-  #day-dialog[open] { animation: sheet-in 300ms var(--curve) both; }
+  :is(#day-dialog, #opportunities-dialog) { margin: auto 0 0; width: 100%; max-width: 100%; max-height: 88dvh; border-radius: 16px 16px 0 0; }
+  :is(#day-dialog, #opportunities-dialog)[open] { animation: sheet-in 300ms var(--curve) both; }
   @keyframes sheet-in { from { transform: translateY(32px); opacity: .55; } to { transform: translateY(0); opacity: 1; } }
   .sheet-grip { display: block; width: 32px; height: 4px; border-radius: 4px; background: var(--muted); margin: 0 auto 8px; }
 }
@@ -620,6 +674,7 @@ dialog::backdrop { background: rgb(20 29 46 / 65%); }
   .candidate-day { border: 2px solid #111; }
   .gap-cell { border: 1px solid #ccc; }
   .cell-top { min-height: 14px; height: 14px; grid-column: 1/-1; padding-right: 30px; }
+  .cell:has(.supermoon-mark) .cell-top { padding-right: 40px; }
   .date-part { display: flex; }
   .date-number { height: 14px; min-width: 18px; color: #111; line-height: 1; align-items: start; }
   .holiday-name { position: static; padding: 0; color: #111; background: transparent; white-space: normal; letter-spacing: normal; }

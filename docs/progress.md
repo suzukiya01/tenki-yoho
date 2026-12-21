@@ -327,3 +327,47 @@ Open-Meteoの取得済み応答を使用。2016〜2025年の10年、日照率40%
 - APIと既存キャッシュの km/h は、日中の最大風速と過去統計では表示時に、夜間の風では判定前に3.6で割る。夜間の判定は表示用の丸め前に行う。固定予報では最大風速6.9 km/hが1.9 m/sと表示された。[今日パネル 390px](screenshots/fix7-today-390.png)
 - 単体テスト52件、型検査、ビルド、WebKit 390pxとChromium 1280pxのブラウザ検証に合格した。風速の比較・凡例・印刷表示と、既存のA4横1枚の出力も確認した。
 - 実装コミット `4254f86` のGitHub Actionsはブラウザチェックとデプロイに成功した。公開版をWebKit 390pxで開き、東京駅の最大風速は実APIの9.8 km/hに対して2.7 m/s、日付詳細の夜間平均は1.3 m/s、月サマリーは6.4 m/sと表示された。風速カレンダーの凡例と印刷見出しも確認した。[公開サイト](https://suzukiya01.github.io/tenki-yoho/) · [公開ワークフロー](https://github.com/suzukiya01/tenki-yoho/actions/runs/50720659372)
+
+## 2026-12-21　写真の機会・薄明・太陽と月
+
+- 選択中の地点で今日から60日先まで、満月とマジックアワー、闇夜、スーパー／マイクロムーン、天の川の中心、流星群の極大を日付順に表示する。晴天率は平滑化なしの過去10年の同日を集計し、範囲内は天気と日平均雲量を併記する。種類で絞り込め、行から日付詳細へ進める。
+- 今日と日付詳細に3種類の薄明の朝・夕の時刻および正午の月の輝面比・地心距離を追加した。日付詳細のグラフでは、実線の太陽と破線の月を時刻スライダーでたどれる。今日は現在時刻、ほかの日は日没時刻が初期位置。カレンダーと凡例にはスーパームーンの印を追加した。
+- .icsは端末内で生成する。時間帯のある出来事はその開始・終了を使い、瞬間の出来事は前後15分、流星群の極大は前後30分の予定にした。WebKitとChromiumでダウンロードを確認した。iPhone実機での取り込みは未確認。[iCalendar仕様 RFC 5545](https://www.rfc-editor.org/rfc/rfc5545.html)
+- 単体テスト56件、型検査、ビルド、WebKit 390pxとChromium 1280pxのブラウザ検証、段階3・4の回帰検証に合格した。A4横1枚の出力とオフライン動作も確認した。
+
+### 国立天文台との照合
+
+- 東京（35.6581°N、139.7414°E、標高0m）の12月21日・24日の日と月の出入り8件は最大35秒差。12月21日の薄明の外側の境界は、市民 06:18／17:00、航海 05:46／17:32、天文 05:15／18:03で公表分と一致し、計算値と公表時刻との差は最大21秒だった。[東京の日の出入り](https://eco.mtk.nao.ac.jp/koyomi/dni/2026/s1312.html) · [東京の月の出入り](https://eco.mtk.nao.ac.jp/koyomi/dni/2026/m1312.html) · [薄明の計算](https://eco.mtk.nao.ac.jp/cgi-bin/koyomi/sunmoon.cgi?twil=4)
+- 2026年の満月3件は時刻が最大48秒差、距離が最大11 km差。距離は暦計算室の公表時刻における地心距離と、アプリの満月の瞬間における地心距離を比較した。[朔弦望](https://eco.mtk.nao.ac.jp/koyomi/yoko/2026/rekiyou263.html) · [月の地心座標](https://eco.mtk.nao.ac.jp/cgi-bin/koyomi/cande/moon.cgi)
+
+| 満月 | 時刻（国立天文台／アプリ、JST） | 地心距離（国立天文台／アプリ） |
+| --- | --- | --- |
+| 1月3日 | 19:03／19:03 | 362,312／362,301 km |
+| 5月31日 | 17:45／17:46 | 406,135／406,126 km |
+| 12月24日 | 10:28／10:29 | 356,738／356,729 km |
+
+### スクリーンショット（390px、東京駅の固定予報）
+
+- 写真の機会 [すべて](screenshots/feature4-opportunities-all-390.png) · [満月とマジックアワーのみ](screenshots/feature4-opportunities-magic-390.png)
+- 日付詳細のグラフとスライダー [ライト](screenshots/feature4-sky-motion-light-390.png) · [ダーク](screenshots/feature4-sky-motion-dark-390.png)
+- [薄明の時刻・月の輝面比と距離](screenshots/feature4-twilight-moon-390.png)
+
+### ダウンロードした .ics の例
+
+```ics
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Tenki Yoho//Photo Opportunities//JA
+CALSCALE:GREGORIAN
+BEGIN:VEVENT
+UID:magic-1798096735135-35.6812-139.7671@tenki-yoho
+DTSTAMP:20261219T030000Z
+DTSTART:20261224T071855Z
+DTEND:20261224T074855Z
+SUMMARY:夕方、昇る満月
+LOCATION:東京駅
+DESCRIPTION:東北東 56°・日の入り 16:33\n過去10年の晴天率 80
+ %\n予報 雨・雲量 59%
+END:VEVENT
+END:VCALENDAR
+```

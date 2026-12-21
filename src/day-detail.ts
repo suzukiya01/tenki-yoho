@@ -1,5 +1,6 @@
 import { dailyAstronomy, nightAstronomy, moonSvg, tokyoTime } from './astronomy.ts';
 import type { TimeWindow } from './astronomy.ts';
+import { mountSkyChart, noonMoonDetails, twilightTable } from './astronomy-view.ts';
 import { characterState, noonMoon } from './character/character.ts';
 import { japaneseHolidays } from './holidays.ts';
 import { todayInTokyo } from './dates.ts';
@@ -83,9 +84,10 @@ export function openDayDetail(detail: Detail) {
     <section><h3>太陽と月</h3><dl class="detail-astro">
       ${['日の出', '日の入り', '月の出', '月の入り'].map((label) => { const event = astronomy.directions.find((entry) => entry.label === label); return `<div><dt>${label}</dt><dd>${event ? `${tokyoTime(event.time)}・${Math.round(event.bearing) % 360}°` : '—'}</dd></div>`; }).join('')}
       <div><dt>ゴールデンアワー</dt><dd>${astronomy.golden.map((window) => windowText(window, date)).join('／')}</dd></div><div><dt>ブルーアワー</dt><dd>${astronomy.blue.map((window) => windowText(window, date)).join('／')}</dd></div>
-      <div><dt>正午の月齢</dt><dd class="detail-moon moon-value">${moonSvg(date)}<span>${moon ? `${moon.age.toFixed(1)} ${moon.name}（${moon.reading}）` : '—'}</span></dd></div>
+      <div><dt>正午の月齢</dt><dd class="detail-moon moon-value">${moonSvg(date)}<span>${moon ? `${moon.age.toFixed(1)} ${moon.name}（${moon.reading}）` : '—'}</span></dd><dd>${noonMoonDetails(date)}</dd></div>
       ${astronomy.fullMoon ? `<div><dt>満月</dt><dd>${tokyoTime(astronomy.fullMoon)}</dd></div>` : ''}
-    </dl><button type="button" id="view-directions">方角を地図で見る</button></section>
+    </dl>${twilightTable(astronomy)}<button type="button" id="view-directions">方角を地図で見る</button></section>
+    <section class="sky-motion"><h3>1日の太陽と月の動き</h3><div id="sky-motion-chart"></div></section>
     <section><h3>星空に向く夜</h3><p>月の沈み〜薄明の始まり（日没後、月が地平線下の時間帯）</p><p>${atNight.length ? atNight.map((window) => windowText(window, date)).join('／') : '該当する時間帯なし'}</p><p id="night-cloud" class="muted">${atNight.length ? '過去の雲量を確認しています。' : ''}</p></section>
     <section><h3>10年と30年の晴天率</h3><p>過去10年 <strong>${rate(comparison.tenYearRate)}</strong>　過去30年 <strong>${rate(comparison.thirtyYearRate)}</strong>${comparison.trend ? `　${comparison.trend}` : ''}</p></section>
     <a id="add-calendar" class="action-link" target="_blank" rel="noopener noreferrer">Googleカレンダーに追加</a>
@@ -93,6 +95,7 @@ export function openDayDetail(detail: Detail) {
   node.querySelector('.detail-place')!.textContent = place.name;
   node.querySelector('.detail-quote')!.textContent = character.line;
   const today = todayInTokyo();
+  mountSkyChart(element('sky-motion-chart'), date, place, elevation, astronomy);
   if (forecast) showLocalShooting(node.querySelector('.local-shooting')!, date, today, place, astronomy);
   showAir(node.querySelector('.distant-view')!, date, today, place);
   showConfidence(node.querySelector('.forecast-confidence')!, [{ date, forecast: detail.forecast }], today, place, sunshineThreshold);

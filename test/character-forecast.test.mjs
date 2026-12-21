@@ -32,6 +32,7 @@ test('日別湿度の非対応時は時間別の24件を平均し、今夜の雲
   assert.ok(!result[date].fallback.includes('humidity'));
   assert.equal(result[date].precipitationProbability, 70);
   assert.equal(result[date].windSpeed, 9);
+  assert.equal(result[date].cloudCover, 15);
   assert.equal(result[next].humidity, null);
   assert.equal(result[date].nightCloud.at(-1).time, `${next}T00:00`);
 });

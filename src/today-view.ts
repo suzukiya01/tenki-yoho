@@ -1,5 +1,6 @@
 import { dailyAstronomy, moonIllumination, moonSvg, nightAstronomy, tokyoTime } from './astronomy.ts';
 import type { TimeWindow } from './astronomy.ts';
+import { noonMoonDetails, twilightTable } from './astronomy-view.ts';
 import type { noonMoon } from './character/character.ts';
 import { addDays, weekday } from './dates.ts';
 import { dateLabel } from './forecast-overview.ts';
@@ -75,9 +76,11 @@ export function renderToday({ date, place, elevation, forecasts, pending, thresh
       <div class="today-forecast"><span class="today-label">予報</span><span class="today-condition">${weatherIcon(weather)}<span>${weather ?? status}${weather && forecast ? forecastNote(forecast, ...forecastWeatherFields(forecast)) : ''}</span></span><div class="today-temperatures"><span><small>最高</small> <strong>${format(forecast?.high, '℃')}</strong>${forecastNote(forecast, 'high')}</span><span><small>最低</small> <strong>${format(forecast?.low, '℃')}</strong>${forecastNote(forecast, 'low')}</span></div></div>
       <p class="forecast-source">${FORECAST_SOURCE}${updated ? `<span>取得 <time datetime="${updated.toISOString()}">${fetchedTime.format(updated)}</time>（JST）</span>` : ''}</p>
       ${skyChances(date, forecasts, place, elevation)}
+      <button type="button" id="open-opportunities" aria-haspopup="dialog">写真の機会</button>
       <dl class="today-measures"><div><dt>最大降水確率${forecastNote(forecast, 'precipitationProbability')}</dt><dd>${format(forecast?.precipitationProbability, '%')}</dd></div><div><dt>降水量</dt><dd>${format(forecast?.precipitation, 'mm', 1)}${forecastNote(forecast, 'precipitation')}</dd></div><div><dt>日照時間</dt><dd>${format(forecast?.sunshine == null ? null : forecast.sunshine / 3600, '時間', 1)}${forecastNote(forecast, 'sunshine')}</dd></div><div><dt>最大風速</dt><dd>${formatWindSpeed(maximumWind)}${forecastNote(forecast, 'windSpeed')}</dd></div><div><dt>平均湿度</dt><dd>${format(forecast?.humidity, '%')}${forecastNote(forecast, 'humidity')}</dd></div></dl>
       <dl class="today-astro"><div><dt>日の出／日の入り</dt><dd>${time('日の出')}／${time('日の入り')}</dd></div><div><dt>ゴールデンアワー</dt><dd>朝 ${periodText(astro.golden[0])}<br>夕 ${periodText(astro.golden[1])}</dd></div><div><dt>ブルーアワー</dt><dd>朝 ${periodText(astro.blue[0])}<br>夕 ${periodText(astro.blue[1])}</dd></div></dl>
-      <dl class="today-astro today-night"><div><dt>月齢</dt><dd class="moon-value">${moonSvg(date)}<span>${moon ? `${moon.age.toFixed(1)} ${moon.name}（${moon.reading}）` : '—'}</span></dd></div><div><dt>月の出／月の入り</dt><dd>${time('月の出')}／${time('月の入り')}</dd></div><div><dt>今夜の星空の見込み</dt><dd>${outlook ? `<strong>${outlook.label}</strong><br><small>夜間平均雲量 ${format(outlook.cloud, '%')}</small>` : '—'}</dd></div></dl>
+      <details class="today-twilight"${node.querySelector<HTMLDetailsElement>('.today-twilight')?.open ? ' open' : ''}><summary>薄明の時刻</summary>${twilightTable(astro)}</details>
+      <dl class="today-astro today-night"><div><dt>月齢</dt><dd class="moon-value">${moonSvg(date)}<span>${moon ? `${moon.age.toFixed(1)} ${moon.name}（${moon.reading}）` : '—'}</span></dd><dd>${noonMoonDetails(date)}</dd></div><div><dt>月の出／月の入り</dt><dd>${time('月の出')}／${time('月の入り')}</dd></div><div><dt>今夜の星空の見込み</dt><dd>${outlook ? `<strong>${outlook.label}</strong><br><small>夜間平均雲量 ${format(outlook.cloud, '%')}</small>` : '—'}</dd></div></dl>
     </div><aside class="today-aside" aria-label="過去の統計">
       <div class="today-historical"><span class="today-label">過去の統計</span><span>この日の晴天率（10年）</span><strong>${note}</strong><span>${stats?.rating ?? '—'}</span></div>
     </aside></div>

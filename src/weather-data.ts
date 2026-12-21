@@ -26,7 +26,7 @@ export type HourlyCloud = { time: string; cloudCover: number };
 export type CalendarForecast = Forecast & {
   high: number | null; low: number | null; precipitationProbability: number | null;
   windSpeed: number | null; humidity: number | null; snowfall: number | null; nightCloud: HourlyCloud[];
-  fallback: ForecastField[]; fetchedAt: number; nightWeather?: NightWeather;
+  fallback: ForecastField[]; fetchedAt: number; nightWeather?: NightWeather; cloudCover?: number | null;
 };
 export type Archive = Awaited<ReturnType<typeof fetchHistoricalWeather>>;
 
@@ -212,6 +212,7 @@ export async function fetchForecastDays(point: Coordinates, today: string, fetch
     const wind = winds.get(date);
     records[date] = { ...row, precipitation: row.precipitation, fallback, fetchedAt,
       high: row.high === null ? null : Math.round(row.high), low: row.low === null ? null : Math.round(row.low),
+      cloudCover: aggregate(hourly?.cloud_cover, indicesByDate.get(date), 'mean'),
       nightCloud: date === today ? nightCloud : [],
       ...(wind ? { nightWeather: { wind, sky: summarizeNightSky(date, hourlyValue, supplementValue) } } : {}) };
   }
@@ -227,10 +228,11 @@ export async function fetchTodayForecast(point: Coordinates, today: string, fetc
 
 export function loadForecast(point: Coordinates, today: string, fetcher: typeof fetch) {
   const legacyKey = `forecast-window:${FORECAST_MODEL}:${gridKey(point)}:${today}`;
-  const key = `${legacyKey}:night`;
+  const nightKey = `${legacyKey}:night`;
+  const key = `${nightKey}:cloud`;
   if (globalThis.navigator?.onLine === false) {
     type Stored = { value: Record<string, CalendarForecast> };
-    return readLocal<Stored>(key).then(async (current) => (current ?? await readLocal<Stored>(legacyKey))?.value ?? {});
+    return readLocal<Stored>(key).then(async (current) => (current ?? await readLocal<Stored>(nightKey) ?? await readLocal<Stored>(legacyKey))?.value ?? {});
   }
   return cached(key, () => fetchForecastDays(point, today, fetcher, FORECAST_DAYS, (url) => fetchWithTimeout(url, {}, 8_000)), 3 * 3600_000);
 }
