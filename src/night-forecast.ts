@@ -1,6 +1,7 @@
 import { moonIllumination, moonlessPeriods } from './astronomy.ts';
 import { addDays } from './dates.ts';
 import type { Coordinates } from './open-meteo.ts';
+import { windInMetersPerSecond } from './wind.ts';
 
 export const skyFields = ['cloud_cover', 'precipitation'] as const;
 type SkyField = typeof skyFields[number];
@@ -37,9 +38,9 @@ export function summarizeNightWind(date: string, value: HourlyValue<NightField>)
   const speeds = hourTimes(date, 18, 12).map((time) => value('wind_speed_10m', time)).filter((speed) => speed !== null);
   if (speeds.length !== 12) return null;
   const gusts = hourTimes(date, 19, 12).map((time) => value('wind_gusts_10m', time)).filter((speed) => speed !== null);
-  // Keep the shared forecast request in km/h for the existing daily maximum.
-  const mean = Number((average(speeds) / 3.6).toFixed(9));
-  const gust = gusts.length ? Math.max(...gusts) / 3.6 : null;
+  // Drop floating-point noise at the rating boundaries, keeping display rounding separate.
+  const mean = Number(windInMetersPerSecond(average(speeds)).toFixed(9));
+  const gust = gusts.length ? windInMetersPerSecond(Math.max(...gusts)) : null;
   return { level: windLevel(mean, gust), average: mean, gust, gustComplete: gusts.length === 12 };
 }
 

@@ -13,6 +13,7 @@ import type { WeatherRating } from './statistics.ts';
 import { element, forecastNote, modelFootnote, modelNote, renderIcons, weatherIcon } from './ui.ts';
 import { FORECAST_SOURCE, GSM_LEAD_DAYS, forecastWeather, forecastWeatherFields } from './weather-data.ts';
 import type { CalendarForecast } from './weather-data.ts';
+import { formatWindSpeed, windInMetersPerSecond } from './wind.ts';
 
 const fetchedTime = new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric',
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -66,6 +67,7 @@ export function renderToday({ date, place, elevation, forecasts, pending, thresh
   const note = stats?.sunnyRate != null ? format(stats.sunnyRate * 100, '%', 1) : '—';
   const status = pending ? '予報を読み込んでいます' : '予報を取得できませんでした';
   const updated = forecast && new Date(forecast.fetchedAt);
+  const maximumWind = forecast?.windSpeed == null ? null : windInMetersPerSecond(forecast.windSpeed);
   const node = element('today-content');
   const open = node.querySelector<HTMLDetailsElement>('.shooting-today')?.open ?? matchMedia('(min-width: 768px)').matches;
   node.innerHTML = `<div class="today-heading"><h2 id="today-title">今日 <time datetime="${date}">${month}月${day}日（${'日月火水木金土'[weekday(date)]}）</time></h2><p class="today-place"></p></div>
@@ -73,7 +75,7 @@ export function renderToday({ date, place, elevation, forecasts, pending, thresh
       <div class="today-forecast"><span class="today-label">予報</span><span class="today-condition">${weatherIcon(weather)}<span>${weather ?? status}${weather && forecast ? forecastNote(forecast, ...forecastWeatherFields(forecast)) : ''}</span></span><div class="today-temperatures"><span><small>最高</small> <strong>${format(forecast?.high, '℃')}</strong>${forecastNote(forecast, 'high')}</span><span><small>最低</small> <strong>${format(forecast?.low, '℃')}</strong>${forecastNote(forecast, 'low')}</span></div></div>
       <p class="forecast-source">${FORECAST_SOURCE}${updated ? `<span>取得 <time datetime="${updated.toISOString()}">${fetchedTime.format(updated)}</time>（JST）</span>` : ''}</p>
       ${skyChances(date, forecasts, place, elevation)}
-      <dl class="today-measures"><div><dt>最大降水確率${forecastNote(forecast, 'precipitationProbability')}</dt><dd>${format(forecast?.precipitationProbability, '%')}</dd></div><div><dt>降水量</dt><dd>${format(forecast?.precipitation, 'mm', 1)}${forecastNote(forecast, 'precipitation')}</dd></div><div><dt>日照時間</dt><dd>${format(forecast?.sunshine == null ? null : forecast.sunshine / 3600, '時間', 1)}${forecastNote(forecast, 'sunshine')}</dd></div><div><dt>最大風速</dt><dd>${format(forecast?.windSpeed, 'km/h', 1)}${forecastNote(forecast, 'windSpeed')}</dd></div><div><dt>平均湿度</dt><dd>${format(forecast?.humidity, '%')}${forecastNote(forecast, 'humidity')}</dd></div></dl>
+      <dl class="today-measures"><div><dt>最大降水確率${forecastNote(forecast, 'precipitationProbability')}</dt><dd>${format(forecast?.precipitationProbability, '%')}</dd></div><div><dt>降水量</dt><dd>${format(forecast?.precipitation, 'mm', 1)}${forecastNote(forecast, 'precipitation')}</dd></div><div><dt>日照時間</dt><dd>${format(forecast?.sunshine == null ? null : forecast.sunshine / 3600, '時間', 1)}${forecastNote(forecast, 'sunshine')}</dd></div><div><dt>最大風速</dt><dd>${formatWindSpeed(maximumWind)}${forecastNote(forecast, 'windSpeed')}</dd></div><div><dt>平均湿度</dt><dd>${format(forecast?.humidity, '%')}${forecastNote(forecast, 'humidity')}</dd></div></dl>
       <dl class="today-astro"><div><dt>日の出／日の入り</dt><dd>${time('日の出')}／${time('日の入り')}</dd></div><div><dt>ゴールデンアワー</dt><dd>朝 ${periodText(astro.golden[0])}<br>夕 ${periodText(astro.golden[1])}</dd></div><div><dt>ブルーアワー</dt><dd>朝 ${periodText(astro.blue[0])}<br>夕 ${periodText(astro.blue[1])}</dd></div></dl>
       <dl class="today-astro today-night"><div><dt>月齢</dt><dd class="moon-value">${moonSvg(date)}<span>${moon ? `${moon.age.toFixed(1)} ${moon.name}（${moon.reading}）` : '—'}</span></dd></div><div><dt>月の出／月の入り</dt><dd>${time('月の出')}／${time('月の入り')}</dd></div><div><dt>今夜の星空の見込み</dt><dd>${outlook ? `<strong>${outlook.label}</strong><br><small>夜間平均雲量 ${format(outlook.cloud, '%')}</small>` : '—'}</dd></div></dl>
     </div><aside class="today-aside" aria-label="過去の統計">

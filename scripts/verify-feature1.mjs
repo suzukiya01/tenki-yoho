@@ -14,6 +14,7 @@ const screenshots = process.env.TENKI_SCREENSHOTS;
 const fix5Screenshot = process.env.TENKI_FIX5_SCREENSHOT;
 const fix6Screenshots = process.env.TENKI_FIX6_SCREENSHOTS;
 const feature3Screenshots = process.env.TENKI_FEATURE3_SCREENSHOTS;
+const fix7Screenshot = process.env.TENKI_FIX7_SCREENSHOT;
 const modelFootnote = '＊ 気象庁モデルにない値を別のモデルで補っています';
 const failures = path.resolve('browser-failures');
 if (screenshots) await mkdir(screenshots, { recursive: true });
@@ -157,6 +158,7 @@ async function checkCalendar(page, calls, width) {
   assert.deepEqual(await page.locator('.today-temperatures strong').allTextContents(),
     [fixtures.forecast.daily.temperature_2m_max[0], fixtures.forecast.daily.temperature_2m_min[0]].map((temp) => `${Math.round(temp)}℃`));
   assert.match(await page.locator('#today-card .forecast-source').textContent(), /気象庁 MSM・GSM（Open-Meteo経由）.*取得/);
+  assert.equal(await page.locator('.today-measures > div').filter({ hasText: '最大風速' }).locator('dd').textContent(), '1.9 m/s');
   const todayProbability = page.locator('.today-measures > div').first();
   assert.equal(await todayProbability.locator('dt').textContent(), '最大降水確率＊');
   assert.equal(await todayProbability.locator('dd .forecast-note').count(), 0);
@@ -184,6 +186,17 @@ async function checkCalendar(page, calls, width) {
     const cells = await page.locator('.main-value').allTextContents();
     assert.equal(cells.length, 31);
     assert.ok(cells.some((value) => /\d/.test(value)));
+    if (metric === 'wind') {
+      assert.ok(cells.every((value) => value === '—' || /^\d+\.\d$/.test(value)));
+      assert.match(await page.locator('#calendar-legend .legend-scale').textContent(), /0\.0 m\/s\s*11\.1 m\/s/);
+      assert.match(await page.locator('#month-summary .active dd').textContent(), /^\d+\.\d m\/s$/);
+      assert.equal(await page.locator('#monthly-chart .graph-key').textContent().then((value) => value.trim()), 'm/s');
+      assert.match(await page.locator('#monthly-chart .chart-bar').first().getAttribute('aria-label'), /\d+\.\d m\/s/);
+      await page.emulateMedia({ media: 'print' });
+      assert.match(await page.locator('#print-context:visible').textContent(), /風速（m\/s）/);
+      assert.match(await page.locator('#month-summary .active dd:visible').textContent(), /^\d+\.\d m\/s$/);
+      await page.emulateMedia({ media: null });
+    }
     assert.notDeepEqual(cells, previous);
     previous = cells;
   }
@@ -296,6 +309,14 @@ async function checkSaved(page, width) {
   await table.getByRole('button', { name: '東京駅', exact: true }).click();
   await page.getByRole('heading', { name: '東京駅', exact: true }).waitFor();
   assert.equal(await page.locator('#saved-comparison-dialog').isVisible(), false);
+  await page.locator('#compare-settings summary').click();
+  await page.locator('#compare-first').selectOption({ label: '東京駅' });
+  await page.locator('#compare-second').selectOption({ label: '京都市東山区' });
+  await page.locator('#compare-start').click();
+  await page.locator('#compare-key').waitFor();
+  await page.locator('#tab-wind').click();
+  assert.match(await page.locator('#compare-key').textContent(), /（m\/s）/);
+  assert.match(await page.locator('.paired-values > span').first().textContent(), /^\d+\.\d$/);
 }
 
 async function checkRecords(page, calls, width) {
@@ -399,6 +420,9 @@ async function checkNightForecasts({ context, page }, width, date) {
   if (await shooting.getAttribute('open') === null) await shooting.locator('summary').click();
   assert.match(await shooting.locator('.night-wind-summary').textContent(), /夜間の風（18時〜翌6時） 弱い/);
   await capture('#today-card', 'sky-chances');
+  if (fix7Screenshot && width === 390) {
+    await page.locator('#today-card').screenshot({ path: fix7Screenshot, animations: 'disabled' });
+  }
   const weekly = page.locator('#weekly-forecast');
   assert.equal(await weekly.locator('#weekly-wind-heading').isVisible(), true);
   assert.equal(await weekly.locator('.weekly-wind').count(), 7);

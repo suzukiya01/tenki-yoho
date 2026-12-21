@@ -2,6 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { nextSkyChances, skyHours, summarizeNightWind, windLevel } from '../src/night-forecast.ts';
 import { fetchForecastDays } from '../src/weather-data.ts';
+import { formatWindSpeed, windInMetersPerSecond } from '../src/wind.ts';
+
+test('各画面の風速は km/h を換算し、欠測とゼロを区別して小数1桁で表示する', () => {
+  assert.equal(formatWindSpeed(windInMetersPerSecond(6.9)), '1.9 m/s');
+  assert.equal(formatWindSpeed(windInMetersPerSecond(36)), '10.0 m/s');
+  assert.equal(formatWindSpeed(windInMetersPerSecond(3.6), false), '1.0');
+  assert.equal(formatWindSpeed(0), '0.0 m/s');
+  assert.equal(formatWindSpeed(null), '—');
+  assert.equal(formatWindSpeed(undefined), '—');
+});
 
 test('夜間の風は平均3・6 m/sと最大瞬間10 m/sで区切る', () => {
   for (const [average, gust, level] of [

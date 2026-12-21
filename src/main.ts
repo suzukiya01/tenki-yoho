@@ -22,6 +22,7 @@ import { renderToday } from './today-view.ts';
 import { element, forecastNote, renderIcons, textStatus, toast } from './ui.ts';
 import { fetchWithLimit, forecastWeather, forecastWeatherFields, gridKey, loadArchive, loadForecast, loadHourlyMonth } from './weather-data.ts';
 import type { Archive, CalendarForecast } from './weather-data.ts';
+import { WIND_UNIT } from './wind.ts';
 
 const assets = import.meta.glob('../assets/character/parts/*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const savedKey = 'saved-places';
@@ -171,7 +172,8 @@ function renderMetrics() {
     filtered: selection, stars: nightDates, recorded: recordedDates,
   }, compared && [compared[0].place.name, compared[1].place.name]);
   const names = compared ? `${compared[0].place.name}／${compared[1].place.name}` : place.name;
-  element('print-context').textContent = `${names}　${metricNames[metric]}　${firstYear}〜${lastYear}年（${period}年）　日照率${thresholdInput.value}%以上で晴れ・日降水量1mm以上で雨　平滑化${smoothInput.checked ? 'あり（前後3日）' : 'なし'}`;
+  const printMetric = metric === 'wind' ? `${metricNames[metric]}（${WIND_UNIT}）` : metricNames[metric];
+  element('print-context').textContent = `${names}　${printMetric}　${firstYear}〜${lastYear}年（${period}年）　日照率${thresholdInput.value}%以上で晴れ・日降水量1mm以上で雨　平滑化${smoothInput.checked ? 'あり（前後3日）' : 'なし'}`;
 }
 
 onPhotoRecordsChanged(() => {
@@ -478,7 +480,7 @@ function renderSaved() {
 function renderCompare() {
   const key = element('compare-key');
   key.hidden = !compared;
-  const unit = metric === 'temp' ? '℃' : metric === 'wind' ? 'km/h' : '%';
+  const unit = metric === 'temp' ? '℃' : metric === 'wind' ? WIND_UNIT : '%';
   key.textContent = compared ? `左 1 ${compared[0].place.name}　右 2 ${compared[1].place.name}（${unit}）` : '';
   element('compare-stop').hidden = !compared;
 }
