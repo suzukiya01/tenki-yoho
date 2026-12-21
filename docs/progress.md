@@ -391,3 +391,7 @@ END:VCALENDAR
 - [重なる日時の一覧](screenshots/feature5-alignment-results-390.png)
 
 撮影では地図上で富士山頂付近を指し、照合例と同じ標高を固定した。画面の指定位置では55.0 km・仰角3.09°となり、12月22日の候補は16:11（公開値との差1分）だった。
+
+### 公開確認
+
+- 実装コミット `e30ff4c` はGitHub Actionsのブラウザチェックとデプロイに成功した。公開版をWebKit 390pxで開き、東京駅から西側をねらう操作を確認した。地理院の標高APIは両地点ともHTTP 200で、距離1.4 km・標高差17.3 m・仰角0.72°を表示した。公開版のWorkerで13件が見つかり、日付詳細、地図の結果方位線、.icsのダウンロードも確認した。[公開サイト](https://suzukiya01.github.io/tenki-yoho/) · [公開ワークフロー](https://github.com/suzukiya01/tenki-yoho/actions/runs/50762001531)
